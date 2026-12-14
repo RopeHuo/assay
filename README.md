@@ -4,7 +4,7 @@
 
 assay 是一个评测运行框架：任务集 × agent（opencode、Claude Code、Codex……）× 模型构成矩阵，每一格跑若干次 trial，判卷只看最终工作区状态，全部证据落盘可复查。
 
-> 状态：v0 spike。引擎自研，但任务格式、判卷契约、轨迹形状对齐 Harbor / ATIF（见 `docs/design.md`）；第二阶段用真正的 Harbor 跑同一批任务做 parity 对照（见 `docs/roadmap.md`）。
+> 状态：v0.0.1。引擎自研，但任务格式、判卷契约、轨迹形状对齐 Harbor / ATIF（见 `docs/design.md`）；后续用真正的 Harbor 跑同一批任务做 parity 对照（见 `docs/roadmap.md`）。
 
 ## 为什么需要它
 
@@ -14,15 +14,18 @@ assay 是一个评测运行框架：任务集 × agent（opencode、Claude Code�
 
 ## 快速开始
 
-需要 Python 3.11+（当前 spike 在系统 Python 3.9 上亦可运行，零第三方依赖）。
+需要 [uv](https://docs.astral.sh/uv/)（它会按 `.python-version` 拉 Python 3.12 并建 `.venv`，项目本身零第三方依赖）。Docker 沙箱另需 Docker 引擎（Docker Desktop 或 Colima：`brew install colima docker && colima start`）。
 
 ```bash
-python3 -m assay list --suite suites/smoke          # 看任务 + 探测本机 agent 二进制
-python3 -m assay oracle-check --suite suites/smoke  # oracle 必须全对、nop 必须全错
-python3 -m assay run --suite suites/smoke --agent opencode
-python3 -m assay run --suite suites/smoke --agent opencode --model opencode-go/glm-5.3-flash
-python3 -m assay run --suite suites/smoke --targets targets.example.json --n-attempts 3 --jobs 2
+uv run assay list --suite suites/smoke          # 看任务 + 探测本机 agent / docker
+uv run assay oracle-check --suite suites/smoke  # oracle 必须全对、nop 必须全错
+uv run assay run --suite suites/smoke --agent opencode
+uv run assay run --suite suites/smoke --agent opencode --model opencode-go/glm-5.3-flash
+uv run assay run --suite suites/smoke --agent opencode --sandbox docker   # 容器隔离
+uv run assay run --suite suites/smoke --targets targets.example.json --n-attempts 3 --jobs 2
 ```
+
+沙箱两档（`--sandbox` 或 target 的 `"sandbox"` 字段）：`local` 在宿主目录副本里跑（快、无需守护进程）；`docker` 按任务 `environment/Dockerfile` 构建镜像、容器内只挂工作区，tests/ 与 oracle 解法在判卷阶段才复制进容器（Harbor 式阶段分离）。Docker 模式下 opencode 的 auth.json/opencode.json 以只读文件挂载入容器，agent 版本在任务 Dockerfile 里钉版保证可复现（OpenCode 2 需走 v2 安装线，见 `suites/smoke/*/environment/Dockerfile`）。
 
 产物在 `runs/<时间戳-套件名>/`（不进 git）：
 
@@ -38,7 +41,7 @@ python3 -m assay run --suite suites/smoke --targets targets.example.json --n-att
 summary.md / summary.html / summary.json   矩阵汇总
 ```
 
-> ⚠️ 安全：trial 用 agent 自己的权限和 `--auto` 方式在隔离副本里运行（目录隔离，不是容器隔离）。只对你信任的任务集使用；任务的 `tests/` 放在 agent 看不到的位置，判卷在副本上进行。
+> ⚠️ 安全：trial 用 agent 自己的权限和 `--auto` 方式运行。`local` 档只是目录隔离（agent 理论上能摸到工作区外），正式跑分推荐 `docker` 档；任务的 `tests/` 在 agent 执行期间不可见，判卷只看最终状态。
 
 ## 任务格式（Harbor 子集）
 
@@ -46,7 +49,7 @@ summary.md / summary.html / summary.json   矩阵汇总
 my-task/
   instruction.md     给 agent 的指令
   task.toml          [metadata] id/category/difficulty/tags，[agent]/[verifier] timeout_sec
-  environment/       起始文件，复制为 trial 工作区
+  environment/       起始文件（local 档复制为工作区；Dockerfile 定义 docker 镜像）
   tests/test.sh      判卷：检查最终状态，reward 写入 $REWARD_FILE
   solution/solve.sh  oracle 解法（任务能解的证明）
 ```
@@ -67,7 +70,9 @@ my-task/
 ## 测试
 
 ```bash
-python3 -m unittest discover -s tests -v
+uv run python -m unittest discover -s tests -v
+# 真 Docker 集成测试（构建镜像，约两分钟起，用缓存后更快）：
+ASSAY_DOCKER_TEST=1 uv run python -m unittest tests.test_engine.TestDockerTrial -v
 ```
 
 ## License

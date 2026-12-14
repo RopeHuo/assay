@@ -35,6 +35,7 @@ def _load_targets(path: Path) -> list:
             command=list(item.get("command", [])),
             env=dict(item.get("env", {})),
             timeout_sec=item.get("timeout_sec"),
+            sandbox=item.get("sandbox", "local"),
         ))
     return targets
 
@@ -68,13 +69,16 @@ def cmd_list(args) -> int:
     for name in sorted(PRESETS):
         print(f"  {name:<14} {_probe_agent(name)}")
     print("  oracle/nop       built-in")
+    docker = shutil.which("docker")
+    print(f"docker:            {docker if docker else 'NOT FOUND on PATH (local sandbox only)'}")
     return 0
 
 
 def cmd_oracle_check(args) -> int:
     print("oracle must score 1, nop must score 0 — otherwise the task is broken, not the agent.")
     tasks = _select_tasks(Path(args.suite), args.task or [])
-    targets = [Target(name="oracle", agent="oracle"), Target(name="nop", agent="nop")]
+    targets = [Target(name="oracle", agent="oracle", sandbox=args.sandbox),
+               Target(name="nop", agent="nop", sandbox=args.sandbox)]
     group = run_matrix(tasks, targets, suite_name=Path(args.suite).name,
                        runs_root=Path(args.runs), jobs=1, group_name=None)
     summary = write_report(group)
@@ -101,6 +105,9 @@ def cmd_run(args) -> int:
     else:
         name = args.agent + (f"-{args.model.replace('/', '-')}" if args.model else "")
         targets = [Target(name=name, agent=args.agent, model=args.model or "")]
+    if args.sandbox:
+        for t in targets:
+            t.sandbox = args.sandbox
     group = run_matrix(tasks, targets, suite_name=Path(args.suite).name,
                        runs_root=Path(args.runs), n_attempts=args.n_attempts,
                        jobs=args.jobs)
@@ -135,6 +142,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("oracle-check", help="validate tasks with oracle/nop built-ins")
     p.add_argument("--suite", required=True)
     p.add_argument("--task", action="append", help="limit to one task id (repeatable)")
+    p.add_argument("--sandbox", choices=["local", "docker"], default="local")
     p.add_argument("--runs", default="runs")
     p.set_defaults(func=cmd_oracle_check)
 
@@ -146,6 +154,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--agent", choices=["opencode", "claude-code", "codex", "cli", "oracle", "nop"],
                    help="single ad-hoc target (instead of --targets)")
     p.add_argument("--model", default="", help="model passed to the harness, e.g. provider/model")
+    p.add_argument("--sandbox", choices=["local", "docker"], default=None,
+                   help="override per-target sandbox (default: from targets file, else local)")
     p.add_argument("--n-attempts", type=int, default=1)
     p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--runs", default="runs")

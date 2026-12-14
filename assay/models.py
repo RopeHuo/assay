@@ -44,3 +44,4 @@ class Target:
     command: list = field(default_factory=list)  # required when agent == "cli"
     env: dict = field(default_factory=dict)
     timeout_sec: float | None = None  # overrides task timeout when set
+    sandbox: str = "local"  # "local" (directory copy) or "docker" (container)

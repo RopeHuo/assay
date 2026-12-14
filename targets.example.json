@@ -4,6 +4,7 @@
     { "name": "nop", "agent": "nop" },
     { "name": "opencode-default", "agent": "opencode", "model": "" },
     { "name": "opencode-glm", "agent": "opencode", "model": "opencode-go/glm-5.3-flash" },
+    { "name": "opencode-docker", "agent": "opencode", "model": "", "sandbox": "docker" },
     { "name": "claude-code-default", "agent": "claude-code", "model": "" },
     { "name": "codex-default", "agent": "codex", "model": "" }
   ]

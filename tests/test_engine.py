@@ -1,10 +1,15 @@
-"""Engine tests: parser, command rendering, oracle/nop trials, reporting.
+"""Engine tests: task loading, command rendering, oracle/nop trials, reporting.
 
 Run from the repo root:
-    python3 -m unittest discover -s tests -v
+    uv run python -m unittest discover -s tests -v
+
+Docker integration test is opt-in (builds a real image):
+    ASSAY_DOCKER_TEST=1 uv run python -m unittest tests.test_engine.TestDockerTrial -v
 """
 
 import json
+import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -15,21 +20,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from assay.agents import render_command  # noqa: E402
 from assay.models import Target  # noqa: E402
 from assay.report import write_report  # noqa: E402
-from assay.runner import run_trial  # noqa: E402
+from assay.runner import docker_exec_args, docker_run_args, run_trial  # noqa: E402
 from assay.tasks import discover_suite  # noqa: E402
-from assay.tomlmini import parse  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SUITE = ROOT / "suites" / "smoke"
 
 
-class TestTomlMini(unittest.TestCase):
-    def test_sections_and_values(self):
-        parsed = parse('[metadata]\nid = "x"\nn = 3\ntags = ["a", "b"]\n[agent]\ntimeout_sec = 60\n')
-        self.assertEqual(parsed["metadata"]["id"], "x")
-        self.assertEqual(parsed["metadata"]["n"], 3)
-        self.assertEqual(parsed["metadata"]["tags"], ["a", "b"])
-        self.assertEqual(parsed["agent"]["timeout_sec"], 60)
+class TestTaskLoading(unittest.TestCase):
+    def test_metadata_and_timeouts(self):
+        tasks = {t.task_id: t for t in discover_suite(SUITE)}
+        bugfix = tasks["fix-off-by-one"]
+        self.assertEqual(bugfix.category, "bugfix")
+        self.assertEqual(bugfix.difficulty, "easy")
+        self.assertIn("python", bugfix.tags)
+        self.assertEqual(bugfix.agent_timeout_sec, 300)
+        self.assertEqual(bugfix.verifier_timeout_sec, 120)
 
 
 class TestRender(unittest.TestCase):
@@ -98,6 +104,40 @@ class TestTrials(unittest.TestCase):
             md = (group / "summary.md").read_text(encoding="utf-8")
             self.assertIn("fix-off-by-one", md)
             self.assertTrue((group / "summary.html").is_file())
+
+
+class TestDockerArgs(unittest.TestCase):
+    def test_run_args_mount_workspace_only(self):
+        args = docker_run_args("assay-x-1", "assay/task:v1", ["/tmp/ws:/app"])
+        self.assertEqual(args[:5], ["docker", "run", "-d", "--name", "assay-x-1"])
+        self.assertIn("/tmp/ws:/app", args)
+        self.assertEqual(args[-2:], ["sleep", "infinity"])
+        # Tests and solution must NOT be mounted while the agent works.
+        self.assertFalse(any("/tests" in a or "/solution" in a for a in args))
+
+    def test_exec_args_wrap_timeout_and_env(self):
+        args = docker_exec_args("assay-x-1", ["opencode", "run", "hi"],
+                                timeout_sec=90, env={"WORKSPACE": "/app"})
+        self.assertEqual(args[:2], ["docker", "exec"])
+        self.assertIn("WORKSPACE=/app", args)
+        idx = args.index("timeout")
+        self.assertEqual(args[idx + 1], "90s")
+        self.assertEqual(args[idx + 2:], ["opencode", "run", "hi"])
+
+
+@unittest.skipUnless(os.environ.get("ASSAY_DOCKER_TEST") == "1", "ASSAY_DOCKER_TEST=1 not set")
+@unittest.skipUnless(shutil.which("docker"), "docker CLI not on PATH")
+class TestDockerTrial(unittest.TestCase):
+    def test_oracle_passes_in_docker(self):
+        # Trial dir under ROOT (home tree): Colima/Docker Desktop bind-mount
+        # the home directory, /tmp may be outside the mount namespace.
+        tasks = {t.task_id: t for t in discover_suite(SUITE)}
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            target = Target(name="oracle", agent="oracle", sandbox="docker")
+            result = run_trial(tasks["scope-report"], target, Path(tmp) / "one", 1)
+            self.assertEqual(result["status"], "completed", result.get("error"))
+            self.assertEqual(result["reward"], 1.0)
+            self.assertIn("REPORT.md", result["added_files"])
 
 
 if __name__ == "__main__":

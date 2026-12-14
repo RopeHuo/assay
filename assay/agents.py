@@ -9,7 +9,10 @@ CLI presets are headless one-shot invocations. Placeholders {prompt},
 {model} is empty, the element and a preceding --flag element are dropped,
 so the same preset works with the harness's configured default model.
 
-Verified locally: opencode 2.4.6 (`opencode run --help`).
+Verified locally: opencode 2.4.6 (`opencode run --help`), both on the host
+and inside task docker images (suites pin it via the v2 installer:
+`curl https://opencode.ai/v2/install | bash -s -- --version 2.4.6`;
+the v1 installer line cannot install OpenCode 2).
 Presets claude-code / codex follow their documented headless modes but are
 NOT yet verified on this machine (neither CLI is installed); check
 `--help` output before first real runs — see docs/design.md.

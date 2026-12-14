@@ -10,7 +10,7 @@
 | 确定性判卷优先；LLM 裁判必须用独立 grader 模型 | Inspect AI、SWE-bench 经验 | v0 无 LLM 裁判；加时 grader 与被测模型必须分离配置 |
 | 公开榜单会泄漏，决策题要用自有私有题；回归要测 PASS_TO_PASS | SWE-bench Verified 弃报（2026-02） | 自有任务集 + `tests/` 对 agent 不可见；后续任务加“不得破坏既有测试”项 |
 | 脚手架本身影响成绩，要有中立基线解耦模型与 harness | Terminus-2 | 内置 `oracle`（可解性）与 `nop`（平凡性）；接入 Terminus-2 为后续 |
-| 每任务独立沙箱、可复现 | Harbor（Docker/Daytona/Modal/E2B） | v0 本地目录隔离先行；Docker 环境模式第二阶段（任务格式已兼容） |
+| 每任务独立沙箱、可复现 | Harbor（Docker/Daytona/Modal/E2B） | v0.0.1 已实现 docker 档：任务 `environment/Dockerfile` 建镜像，容器只挂工作区，tests/与解法判卷阶段才入容器；local 目录档保留为快速通道 |
 
 为什么不直接用 Harbor：直接用能跑，但学不到任务设计、判卷契约、trial 编排、失败分类这些核心手艺；自研一个格式兼容的子集，再用 Harbor 做 parity 对照，两头都占。详见 `roadmap.md`。
 
@@ -36,7 +36,7 @@
 
 | agent | 调用方式 | 状态 |
 | --- | --- | --- |
-| `opencode` | `opencode run --format json --auto --archived --model {model} {prompt}` | ✅ 本机已验证（opencode 2.4.6，2026-12-14，2/2 任务通过） |
+| `opencode` | `opencode run --format json --auto --archived --model {model} {prompt}` | ✅ 本机已验证（opencode 2.4.6，2026-12-14；宿主 2/2、Docker 内 1/1）。坑：v1 安装线装不了 OpenCode 2，镜像须用 `opencode.ai/v2/install` 并钉版；auth 只能挂单个文件只读，挂整个数据目录会因写日志失败而崩 |
 | `claude-code` | `claude -p {prompt} --output-format json --model {model}` | ⚠️ 未验证：本机未装，按官方 headless 模式预置；首次真跑前先核对 `claude --help` |
 | `codex` | `codex exec --model {model} {prompt}` | ⚠️ 未验证：本机未装，同上先核对 `codex exec --help` |
 | `oracle` / `nop` | `solution/solve.sh` / 空转 | ✅ 内置，`oracle-check` 守门 |
@@ -46,5 +46,5 @@
 ## 5. 已知简化（不装懂）
 
 - 轨迹只有原始文本流，没有逐工具步骤；逐步骤 ATIF 需要解析每个 harness 的原生事件流（opencode `--format json`、Claude 的 JSONL、Codex 的 JSONL）。
-- 本地目录隔离 ≠ 容器隔离：agent 理论上能摸到工作区外的文件。Docker 模式与任务格式兼容，是第二阶段的升级项。
+- local 档隔离弱于 docker 档（同一宿主文件系统）；docker 档的工作区是宿主bind-mount，容器系统层隔离但工作区文件对宿主可见——刻意取舍，换取判卷阶段的简易状态交接。云沙箱 provider 未接。
 - 没有成本统计（token/费用）：各 harness 的 usage 口径不一，先有耗时，待接入原生 usage 后补。

@@ -8,7 +8,7 @@
 
 已吸收的共识写在 `design.md`。这一阶段对应岗位关键词：**benchmark 设计、outcome-driven grading、污染与泄漏、统计口径**。
 
-## 阶段 1：自研最小引擎 ✅ 当前位置
+## 阶段 1：自研最小引擎 ✅ 已完成（v0.0.1，含提前落地的 Docker 档）
 
 - Harbor 子集任务格式、`tests/` 隔离、reward 契约
 - `oracle`/`nop` 任务自检（任务可解性与平凡性守门）
@@ -18,13 +18,13 @@
 
 对应岗位关键词：**harness 工程、沙箱隔离、超时/重试/并发、失败分类、可复现证据链**。
 
-## 阶段 2：与 Harbor 对照（装 uv + Docker 或 Daytona）
+## 阶段 2：与 Harbor 对照（uv + Docker 已在 v0.0.1 落地，剩 Harbor 真跑）
 
 1. `uv tool install harbor`，用真实 Harbor 跑本仓库任务（`--agent oracle` 先行，再 `--agent opencode`）；
 2. parity：同一任务集两套引擎的 reward 应一致；不一致即 bug，查到为止——这是最有含金量的学习环节；
 3. 跑 `terminal-bench@2.0` 子集（`--n-concurrent` 控制成本），用 `terminus-2` 中立脚手架测同一模型，和厂商脚手架对比；
 4. 轨迹升级：解析各 harness 原生事件流导出 ATIF v2 步骤，回答“它在哪一步、因为什么失败”；
-5. Docker 环境模式：任务补 `environment/Dockerfile`，本地目录隔离退为快速通道。
+5. Docker 环境模式：~~任务补 `environment/Dockerfile`~~ 已在 v0.0.1 落地（本地目录退为快速通道）；Harbor 的云沙箱 provider（Daytona/Modal）仍未接。
 
 对应岗位关键词：**主流框架精通（Harbor/Inspect）、轨迹分析、跨 harness 公平比较**。
 

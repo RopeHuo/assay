@@ -3,19 +3,22 @@
     my-task/
       instruction.md     the prompt given to the agent
       task.toml          metadata + [agent]/[verifier] timeouts
-      environment/       starter files copied into the trial workspace
+      environment/       starter files copied into the trial workspace;
+                         environment/Dockerfile defines the docker image
       tests/test.sh      verifier; writes reward to $REWARD_FILE
       solution/solve.sh  oracle solution
 
 Tests live OUTSIDE environment/ on purpose: the agent never sees them, so
-it cannot tamper with its own grading (a lesson from SWE-bench).
+it cannot tamper with its own grading (a lesson from SWE-bench). In docker
+mode tests/solution are copied into the container only at verify/oracle
+time, mirroring Harbor's phase separation.
 """
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
-from assay import tomlmini
 from assay.models import Task
 
 
@@ -23,8 +26,11 @@ def load_task(root: Path) -> Task:
     instruction_path = root / "instruction.md"
     if not instruction_path.is_file():
         raise ValueError(f"{root}: missing instruction.md")
-    meta = tomlmini.parse((root / "task.toml").read_text(encoding="utf-8")) \
-        if (root / "task.toml").is_file() else {}
+    meta = {}
+    toml_path = root / "task.toml"
+    if toml_path.is_file():
+        with toml_path.open("rb") as fh:
+            meta = tomllib.load(fh)
     md = meta.get("metadata", {})
     agent = meta.get("agent", {})
     verifier = meta.get("verifier", {})
