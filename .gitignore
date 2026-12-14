@@ -1,0 +1,8 @@
+# trial evidence: reproducible locally, never committed
+runs/
+
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.DS_Store

@@ -1,0 +1,11 @@
+[metadata]
+id = "fix-off-by-one"
+category = "bugfix"
+difficulty = "easy"
+tags = ["python", "arithmetic"]
+
+[agent]
+timeout_sec = 300
+
+[verifier]
+timeout_sec = 120

@@ -1,0 +1,11 @@
+[metadata]
+id = "scope-report"
+category = "constraint-following"
+difficulty = "trivial"
+tags = ["scope", "instruction-following"]
+
+[agent]
+timeout_sec = 300
+
+[verifier]
+timeout_sec = 120

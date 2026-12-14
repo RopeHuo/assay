@@ -1,0 +1,11 @@
+[metadata]
+id = "add-slugify"
+category = "feature"
+difficulty = "easy"
+tags = ["python", "strings"]
+
+[agent]
+timeout_sec = 300
+
+[verifier]
+timeout_sec = 120

@@ -1,0 +1,75 @@
+# assay
+
+**任何模型 × 任何智能体，在同一批任务上评测。**
+
+assay 是一个评测运行框架：任务集 × agent（opencode、Claude Code、Codex……）× 模型构成矩阵，每一格跑若干次 trial，判卷只看最终工作区状态，全部证据落盘可复查。
+
+> 状态：v0 spike。引擎自研，但任务格式、判卷契约、轨迹形状对齐 Harbor / ATIF（见 `docs/design.md`）；第二阶段用真正的 Harbor 跑同一批任务做 parity 对照（见 `docs/roadmap.md`）。
+
+## 为什么需要它
+
+- 公开榜单测的是别人家的题目，容易被训练数据污染（SWE-bench Verified 已因此于 2026 年被弃报）；选型决策要靠自有、私有、未泄漏的任务集。
+- 单看模型分数没用：同一个模型换脚手架（harness）表现会变。assay 评的是 **agent × model 组合**，外加中立脚手架与 oracle/nop 基线。
+- 无证据不结论：每次 trial 留 prompt、原始输出、文件 diff、判卷输出、耗时与失败分类。分数必须能被复查。
+
+## 快速开始
+
+需要 Python 3.11+（当前 spike 在系统 Python 3.9 上亦可运行，零第三方依赖）。
+
+```bash
+python3 -m assay list --suite suites/smoke          # 看任务 + 探测本机 agent 二进制
+python3 -m assay oracle-check --suite suites/smoke  # oracle 必须全对、nop 必须全错
+python3 -m assay run --suite suites/smoke --agent opencode
+python3 -m assay run --suite suites/smoke --agent opencode --model opencode-go/glm-5.3-flash
+python3 -m assay run --suite suites/smoke --targets targets.example.json --n-attempts 3 --jobs 2
+```
+
+产物在 `runs/<时间戳-套件名>/`（不进 git）：
+
+```text
+<task>__<target>/            一次 trial 的全部证据
+  workspace/                 agent 改动后的工作区
+  result.json                reward、失败分类、耗时、改动文件清单
+  trajectory.json            指令 + agent 原始输出（ATIF 对齐见 design.md）
+  diff.patch                 相对起始环境的文件 diff
+  stdout.txt / stderr.txt    agent 原始流
+  verifier-stdout.txt        判卷输出
+  reward.txt                 判卷契约：1 / 0（或 JSON 多维 reward）
+summary.md / summary.html / summary.json   矩阵汇总
+```
+
+> ⚠️ 安全：trial 用 agent 自己的权限和 `--auto` 方式在隔离副本里运行（目录隔离，不是容器隔离）。只对你信任的任务集使用；任务的 `tests/` 放在 agent 看不到的位置，判卷在副本上进行。
+
+## 任务格式（Harbor 子集）
+
+```text
+my-task/
+  instruction.md     给 agent 的指令
+  task.toml          [metadata] id/category/difficulty/tags，[agent]/[verifier] timeout_sec
+  environment/       起始文件，复制为 trial 工作区
+  tests/test.sh      判卷：检查最终状态，reward 写入 $REWARD_FILE
+  solution/solve.sh  oracle 解法（任务能解的证明）
+```
+
+铁律：**新任务必须先过 `oracle-check`**（oracle 得 1、nop 得 0），否则任务本身有问题，测出的分数没有意义。
+
+## 统计口径
+
+- pass = reward ≥ 1； harness 错误（`agent_missing`/`infra_error`）单列，但**留在分母**，不许悄悄剔除。
+- 单次运行只说明方向；下结论用 `--n-attempts 3+` 看每格均值。
+- 失败分类：`agent_timeout`、`agent_exit_nonzero`、`reward_zero`、`verifier_timeout`，与 infra 错误分开。
+
+## 文档
+
+- [设计：与 Harbor/ATIF/SWE-bench 的关系](docs/design.md)
+- [路线图：从自研引擎到 Harbor 对照（兼学习路径）](docs/roadmap.md)
+
+## 测试
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## License
+
+MIT

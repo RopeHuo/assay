@@ -1,0 +1,51 @@
+# 路线图：自研核心 + Harbor 对照（兼学习路径）
+
+目标双修：(1) 解决真实需求——任何模型 × 任何智能体横评；(2) 吃透评测项目搭建，为向评测方向求职攒可展示的作品与谈资。每一阶段的验收物就是下一阶段的素材。
+
+## 阶段 0：概念（已完成调研）
+
+读：Harbor 任务格式文档、Terminal-Bench 2.0 论文（重点看 error analysis）、ATIF 规范、SWE-bench harness 的 FAIL_TO_PASS/PASS_TO_PASS 判卷、Inspect AI 的 epochs/误差棒。
+
+已吸收的共识写在 `design.md`。这一阶段对应岗位关键词：**benchmark 设计、outcome-driven grading、污染与泄漏、统计口径**。
+
+## 阶段 1：自研最小引擎 ✅ 当前位置
+
+- Harbor 子集任务格式、`tests/` 隔离、reward 契约
+- `oracle`/`nop` 任务自检（任务可解性与平凡性守门）
+- 通用 CLI adapter（opencode 已验证；claude-code/codex 同接口预置）
+- trial 全证据落盘、失败分类、矩阵多次重复、summary 三件套
+- 单元测试守住引擎行为（相对路径二次解析这类 bug 就是测试抓的）
+
+对应岗位关键词：**harness 工程、沙箱隔离、超时/重试/并发、失败分类、可复现证据链**。
+
+## 阶段 2：与 Harbor 对照（装 uv + Docker 或 Daytona）
+
+1. `uv tool install harbor`，用真实 Harbor 跑本仓库任务（`--agent oracle` 先行，再 `--agent opencode`）；
+2. parity：同一任务集两套引擎的 reward 应一致；不一致即 bug，查到为止——这是最有含金量的学习环节；
+3. 跑 `terminal-bench@2.0` 子集（`--n-concurrent` 控制成本），用 `terminus-2` 中立脚手架测同一模型，和厂商脚手架对比；
+4. 轨迹升级：解析各 harness 原生事件流导出 ATIF v2 步骤，回答“它在哪一步、因为什么失败”；
+5. Docker 环境模式：任务补 `environment/Dockerfile`，本地目录隔离退为快速通道。
+
+对应岗位关键词：**主流框架精通（Harbor/Inspect）、轨迹分析、跨 harness 公平比较**。
+
+## 阶段 3：自有任务集长大
+
+- 难度梯度：smoke（分钟级）→ 真实仓库改动（带依赖安装与回归测试）→ 长程任务（多文件、多轮）；
+- 每题补 PASS_TO_PASS 回归项与防作弊项（如禁止改测试、禁止硬编码期望输出）；
+- 成本维度：从原生 usage 记录 token 与费用，“pass 率/每美元”一起看；
+- LLM 裁判（可选）：独立 grader 模型 + rubric，只给确定性判卷覆盖不了的主观项，且永远不单独定论；
+- 失败分析报告：按 failure taxonomy 聚类，写成一篇可公开的分析（学 Terminal-Bench 的 error analysis 体例）。
+
+对应岗位关键词：**任务作者能力、评测集治理、成本-效果权衡、失败分析写作**。
+
+## 阶段 4（远期）：产品化
+
+按需：GHA 定时跑回归并 diff 基线、团队共享的私有榜单页、接入 Inspect AI 补通用/安全评测。明确不做：v0 Web UI、SaaS、替厂商宣传的榜单。
+
+## 阅读清单（按阶段取用）
+
+- Harbor 文档：tasks overview / pre-integrated agents / loading trajectories
+- Terminal-Bench 2.0 论文（ICLR 2026）：任务构成、Terminus-2、error analysis
+- ATIF：<https://atif.harborframework.com/>（canonical actions 目录）
+- SWE-bench：官方 harness 的 Docker 评测与 FAIL_TO_PASS 定义
+- Inspect AI：epochs、reducers（mean/pass-at-k）、grader 模型隔离
