@@ -4,7 +4,7 @@
 
 assay 是一个评测运行框架：任务集 × agent（opencode、Claude Code、Codex……）× 模型构成矩阵，每一格跑若干次 trial，判卷只看最终工作区状态，全部证据落盘可复查。
 
-> 状态：v0.0.1。引擎自研，但任务格式、判卷契约、轨迹形状对齐 Harbor / ATIF（见 `docs/design.md`）；后续用真正的 Harbor 跑同一批任务做 parity 对照（见 `docs/roadmap.md`）。
+> 状态：v0.1.0（含桌面 GUI）。引擎自研，但任务格式、判卷契约、轨迹形状对齐 Harbor / ATIF（见 `docs/design.md`）；后续用真正的 Harbor 跑同一批任务做 parity 对照（见 `docs/roadmap.md`）。
 
 ## 为什么需要它
 
@@ -26,6 +26,22 @@ uv run assay run --suite suites/smoke --targets targets.example.json --n-attempt
 ```
 
 沙箱两档（`--sandbox` 或 target 的 `"sandbox"` 字段）：`local` 在宿主目录副本里跑（快、无需守护进程）；`docker` 按任务 `environment/Dockerfile` 构建镜像、容器内只挂工作区，tests/ 与 oracle 解法在判卷阶段才复制进容器（Harbor 式阶段分离）。Docker 模式下 opencode 的 auth.json/opencode.json 以只读文件挂载入容器，agent 版本在任务 Dockerfile 里钉版保证可复现（OpenCode 2 需走 v2 安装线，见 `suites/smoke/*/environment/Dockerfile`）。
+
+## 桌面版（GUI）
+
+macOS Apple Silicon：从 [Releases](https://github.com/RopeHuo/assay/releases) 下载 DMG（或 zip）拖入 Applications。包内含冻结的 assay 引擎二进制（PyInstaller），无需预装 Python/uv；仅 docker 沙箱需要本机 Docker 引擎在运行（界面顶部状态灯会提示）。应用为 ad-hoc 签名未公证，首次打开请右键 → 打开。
+
+GUI 与 CLI 共用同一引擎：左侧选套件/任务/目标发起评测并看实时日志，右侧看历史、矩阵总览与每次 trial 的证据（diff / 轨迹 / 判卷输出）。GUI 的 runs 存放在应用 userData 目录，与仓库 `runs/` 互不干扰。
+
+桌面端开发（与 braid 同栈：Electron 45 + electron-vite 6 + React 19 + Tailwind v4）：
+
+```bash
+cd desktop    # 需 Node 22 + pnpm 9（packageManager 已钉版）
+pnpm install
+pnpm dev      # 开发运行（通过 uv run 调用仓库引擎）
+pnpm build:backend   # PyInstaller 冻结引擎到 build/backend/assay
+pnpm dist:mac        # 打 DMG + zip(arm64) 到 dist/
+```
 
 产物在 `runs/<时间戳-套件名>/`（不进 git）：
 

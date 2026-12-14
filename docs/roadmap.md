@@ -40,7 +40,9 @@
 
 ## 阶段 4（远期）：产品化
 
-按需：GHA 定时跑回归并 diff 基线、团队共享的私有榜单页、接入 Inspect AI 补通用/安全评测。明确不做：v0 Web UI、SaaS、替厂商宣传的榜单。
+按需：GHA 定时跑回归并 diff 基线、团队共享的私有榜单页、接入 Inspect AI 补通用/安全评测。明确不做：SaaS、替厂商宣传的榜单。
+
+桌面 GUI 已在 v0.1.0 落地（Electron+React 与 braid 同栈，PyInstaller 冻结引擎随包，macOS arm64 先行）：发起评测、实时日志、历史与矩阵、trial 证据浏览。Windows 与公证签名后续按 braid 的双平台经验补。
 
 ## 阅读清单（按阶段取用）
 

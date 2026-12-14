@@ -6,3 +6,9 @@ __pycache__/
 .venv/
 .pytest_cache/
 .DS_Store
+
+# desktop build artifacts (pnpm install / electron-vite / PyInstaller output)
+desktop/node_modules/
+desktop/out/
+desktop/dist/
+desktop/build/

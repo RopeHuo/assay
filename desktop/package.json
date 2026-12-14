@@ -1,0 +1,64 @@
+{
+  "name": "assay-desktop",
+  "version": "0.1.0",
+  "description": "assay — evaluate any model under any agent harness, on the same tasks.",
+  "main": "./out/main/index.js",
+  "author": "RopeHuo",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.14.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "tsc --noEmit && electron-vite build",
+    "start": "electron-vite preview",
+    "build:backend": "bash scripts/build-backend.sh",
+    "dist:mac": "pnpm build:backend && pnpm build && electron-builder --mac --arm64 --publish never"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "build": {
+    "appId": "com.ropehuo.assay",
+    "productName": "assay",
+    "asar": true,
+    "files": [
+      "out/**",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "build/backend/assay", "to": "assay-backend" },
+      { "from": "../suites", "to": "suites" },
+      { "from": "../targets.example.json", "to": "targets.example.json" }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        { "target": "dmg", "arch": ["arm64"] },
+        { "target": "zip", "arch": ["arm64"] }
+      ],
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "assay"
+    }
+  }
+}

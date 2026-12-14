@@ -1,0 +1,59 @@
+import { contextBridge, ipcRenderer } from "electron";
+
+export interface Doctor {
+  engine: string;
+  dockerCli: boolean;
+  dockerDaemon: boolean;
+  opencode: string;
+  runsRoot: string;
+}
+export interface SuiteTask { id: string; title: string; category: string; difficulty: string; tags: string[] }
+export interface Suite { name: string; path: string; tasks: SuiteTask[] }
+export interface TargetInfo { name: string; agent: string; model: string; sandbox: string }
+export interface RunParams {
+  suitePath: string;
+  targets: string[];
+  sandbox: string;
+  nAttempts: number;
+  jobs: number;
+  tasks: string[];
+}
+export interface GroupInfo {
+  id: string;
+  dir: string;
+  trials: number;
+  failures: Record<string, number>;
+  suspectTasks: string[];
+  cells: { target: string; agent: string; model: string; trials: number; passRate: number; meanReward: number; errors: number; byTask: Record<string, { trials: number; passed: number }> }[];
+}
+export interface TrialDetail {
+  result: Record<string, unknown>;
+  diff: string;
+  trajectory: string;
+  verifier: string;
+  stdout: string;
+}
+
+const api = {
+  doctor: (): Promise<Doctor> => ipcRenderer.invoke("doctor"),
+  listSuites: (): Promise<Suite[]> => ipcRenderer.invoke("suites:list"),
+  listTargets: (): Promise<TargetInfo[]> => ipcRenderer.invoke("targets:list"),
+  startRun: (params: RunParams): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke("run:start", params),
+  cancelRun: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("run:cancel"),
+  listRuns: (): Promise<GroupInfo[]> => ipcRenderer.invoke("runs:list"),
+  listTrials: (groupId: string): Promise<string[]> => ipcRenderer.invoke("runs:trials", groupId),
+  trialDetail: (groupId: string, trial: string): Promise<TrialDetail> => ipcRenderer.invoke("trial:detail", groupId, trial),
+  onLog: (cb: (text: string) => void) => {
+    const handler = (_e: unknown, text: string) => cb(text);
+    ipcRenderer.on("run:log", handler);
+    return () => ipcRenderer.removeListener("run:log", handler);
+  },
+  onDone: (cb: (info: { code: number; groupDir: string | null }) => void) => {
+    const handler = (_e: unknown, info: { code: number; groupDir: string | null }) => cb(info);
+    ipcRenderer.on("run:done", handler);
+    return () => ipcRenderer.removeListener("run:done", handler);
+  },
+};
+
+contextBridge.exposeInMainWorld("assayApi", api);
+export type AssayApi = typeof api;
