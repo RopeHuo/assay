@@ -1,0 +1,21 @@
+schema_version = "1.4"
+artifacts = []
+
+[task]
+name = "assay/fix-inventory-reservation"
+version = "1.0.0"
+description = "Fix order reservation: aggregate duplicate SKUs, reserve atomically"
+authors = []
+keywords = ["python", "bugfix", "inventory"]
+
+[metadata]
+id = "fix-inventory-reservation"
+category = "bugfix"
+difficulty = "medium"
+tags = ["python", "bugfix", "inventory", "atomicity"]
+
+[agent]
+timeout_sec = 600
+
+[verifier]
+timeout_sec = 120

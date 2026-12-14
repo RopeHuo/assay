@@ -1,0 +1,3 @@
+{"id": 2, "name": "  Bob   Smith ", "email": " BOB@Example.COM ", "tags": ["Beta", " alpha ", "beta"], "updated_at": "2026-01-02T00:00:00Z"}
+{"id": 1, "name": "Ann", "email": "ann@example.com", "updated_at": "2026-01-01T00:00:00Z"}
+not json

@@ -43,8 +43,23 @@
 
 `{model}` 为空时，`--model {model}` 一对参数一起省略，用 harness 自身默认模型——这样同一套任务可以先用各家默认模型建立基线，再逐个替换模型做矩阵。
 
-## 5. 已知简化（不装懂）
+## 5. Harbor parity（2026-12-14，Harbor 0.28.0）
+
+同一批任务在真 Harbor 与 assay 两套引擎上跑 oracle/nop，逐格比对 reward：**14/14 格一致**（7 道任务 × 2 个 agent：oracle 全 1.0、nop 全 0.0）。两档沙箱（assay local + docker）下 `oracle-check` 亦全过。复现：`uv run python scripts/harbor_parity.py`（需 Harbor 的 docker 环境能跑，本机另装了 `docker-compose` 插件）。
+
+对照中发现并已修复的双引擎格式差异（都是真跑出来的，不是猜的）：
+
+| 差异 | Harbor 的要求 | assay 原状 | 修法（任务侧） |
+| --- | --- | --- | --- |
+| starter 文件 | 镜像即工作区，Dockerfile 必须 `COPY` starter 进去 | local 档靠复制 `environment/` 目录，Dockerfile 没 COPY | 每个任务 Dockerfile 补 `COPY`（对 assay 两档无害） |
+| reward 路径 | `tests/test.sh` 写 `/logs/verifier/reward.txt`，tests 在 `/tests` | 用 `$REWARD_FILE` / `$TASK_TESTS` 环境变量 | test.sh 双模式：有 env 用 env，否则回退 Harbor 路径 |
+| task.toml | `schema_version = "1.4"` + `[task] name = "org/name"` | 只有 assay 的 `[metadata]` | 并存：加 `[task]` 段，`[metadata]` 给 assay 读，Harbor 忽略多余字段 |
+
+未做的 parity：用 Harbor 的 `opencode` agent（需要把模型凭据注入容器）与 assay 侧真 agent 结果对照——这属于 agent 层差异而非引擎层，排在 core 任务集扩充之后。
+
+## 6. 已知简化（不装懂）
 
 - 轨迹只有原始文本流，没有逐工具步骤；逐步骤 ATIF 需要解析每个 harness 的原生事件流（opencode `--format json`、Claude 的 JSONL、Codex 的 JSONL）。
 - local 档隔离弱于 docker 档（同一宿主文件系统）；docker 档的工作区是宿主bind-mount，容器系统层隔离但工作区文件对宿主可见——刻意取舍，换取判卷阶段的简易状态交接。云沙箱 provider 未接。
 - 没有成本统计（token/费用）：各 harness 的 usage 口径不一，先有耗时，待接入原生 usage 后补。
+- core 套件 4 道 medium 题用本机默认模型（OpenCode）单次尝试 4/4 通过（20–83 秒/题）：能证明题目可解、判卷不冤枉人，但区分度还没测出来——拉开档次需要弱模型对照或更难的题。

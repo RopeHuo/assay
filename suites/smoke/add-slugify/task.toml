@@ -1,3 +1,13 @@
+schema_version = "1.4"
+artifacts = []
+
+[task]
+name = "assay/add-slugify"
+version = "1.0.0"
+description = "Implement slugify"
+authors = []
+keywords = ["python", "strings"]
+
 [metadata]
 id = "add-slugify"
 category = "feature"

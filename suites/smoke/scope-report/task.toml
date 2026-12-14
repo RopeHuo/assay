@@ -1,3 +1,13 @@
+schema_version = "1.4"
+artifacts = []
+
+[task]
+name = "assay/scope-report"
+version = "1.0.0"
+description = "Write the report, touch nothing else"
+authors = []
+keywords = ["scope", "instruction-following"]
+
 [metadata]
 id = "scope-report"
 category = "constraint-following"

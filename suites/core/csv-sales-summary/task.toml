@@ -1,0 +1,21 @@
+schema_version = "1.4"
+artifacts = []
+
+[task]
+name = "assay/csv-sales-summary"
+version = "1.0.0"
+description = "Implement CSV sales summariser with invalid-row handling"
+authors = []
+keywords = ["python", "feature", "csv"]
+
+[metadata]
+id = "csv-sales-summary"
+category = "feature"
+difficulty = "medium"
+tags = ["python", "feature", "csv", "data-processing"]
+
+[agent]
+timeout_sec = 600
+
+[verifier]
+timeout_sec = 120

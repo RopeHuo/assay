@@ -4,7 +4,7 @@
 
 assay 是一个评测运行框架：任务集 × agent（opencode、Claude Code、Codex……）× 模型构成矩阵，每一格跑若干次 trial，判卷只看最终工作区状态，全部证据落盘可复查。
 
-> 状态：v0.1.0（含桌面 GUI）。引擎自研，但任务格式、判卷契约、轨迹形状对齐 Harbor / ATIF（见 `docs/design.md`）；后续用真正的 Harbor 跑同一批任务做 parity 对照（见 `docs/roadmap.md`）。
+> 状态：v0.2.0（含桌面 GUI）。引擎自研，但任务格式、判卷契约、轨迹形状对齐 Harbor / ATIF（见 `docs/design.md`）。已用真 Harbor（0.28.0）对全部 7 道任务做 oracle/nop parity 对照，双引擎 reward 逐格一致（见 `docs/design.md` 第 6 节）；`uv run python scripts/harbor_parity.py` 可复现。
 
 ## 为什么需要它
 
@@ -26,6 +26,8 @@ uv run assay run --suite suites/smoke --targets targets.example.json --n-attempt
 ```
 
 沙箱两档（`--sandbox` 或 target 的 `"sandbox"` 字段）：`local` 在宿主目录副本里跑（快、无需守护进程）；`docker` 按任务 `environment/Dockerfile` 构建镜像、容器内只挂工作区，tests/ 与 oracle 解法在判卷阶段才复制进容器（Harbor 式阶段分离）。Docker 模式下 opencode 的 auth.json/opencode.json 以只读文件挂载入容器，agent 版本在任务 Dockerfile 里钉版保证可复现（OpenCode 2 需走 v2 安装线，见 `suites/smoke/*/environment/Dockerfile`）。
+
+任务集两套：`suites/smoke`（3 道 trivial/easy 冒烟题）与 `suites/core`（4 道 medium 题：多文件 bugfix、配置合并、CSV 汇总、JSONL 规范化，均带可见项目测试作 PASS_TO_PASS 基线 + 防篡改哈希断言）。全部 7 道任务与 Harbor 双向兼容（`environment/Dockerfile` 自带 COPY starter、`tests/test.sh` 双引擎找 reward 路径），可用 `scripts/harbor_parity.py` 一键复跑双引擎对照。
 
 ## 桌面版（GUI）
 

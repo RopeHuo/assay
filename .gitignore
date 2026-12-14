@@ -1,5 +1,6 @@
 # trial evidence: reproducible locally, never committed
 runs/
+parity-jobs/
 
 __pycache__/
 *.egg-info/

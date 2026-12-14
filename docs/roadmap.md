@@ -18,20 +18,22 @@
 
 对应岗位关键词：**harness 工程、沙箱隔离、超时/重试/并发、失败分类、可复现证据链**。
 
-## 阶段 2：与 Harbor 对照（uv + Docker 已在 v0.0.1 落地，剩 Harbor 真跑）
+## 阶段 2：与 Harbor 对照（oracle parity 已完成，剩 agent 层对照）
 
-1. `uv tool install harbor`，用真实 Harbor 跑本仓库任务（`--agent oracle` 先行，再 `--agent opencode`）；
-2. parity：同一任务集两套引擎的 reward 应一致；不一致即 bug，查到为止——这是最有含金量的学习环节；
-3. 跑 `terminal-bench@2.0` 子集（`--n-concurrent` 控制成本），用 `terminus-2` 中立脚手架测同一模型，和厂商脚手架对比；
-4. 轨迹升级：解析各 harness 原生事件流导出 ATIF v2 步骤，回答“它在哪一步、因为什么失败”；
-5. Docker 环境模式：~~任务补 `environment/Dockerfile`~~ 已在 v0.0.1 落地（本地目录退为快速通道）；Harbor 的云沙箱 provider（Daytona/Modal）仍未接。
+1. ✅ `uv tool install harbor`（0.28.0），真实 Harbor 跑本仓库全部任务；
+2. ✅ parity（oracle/nop）：同一任务集两套引擎的 reward 逐格一致（14/14），差异都是格式层（starter COPY、reward 路径、`[task]` 段），已修并记录在 `design.md` 第 5 节；`scripts/harbor_parity.py` 一键复跑；
+3. 用 Harbor 的 `opencode` agent 跑同一模型，与 assay 侧结果对照（agent 层 parity，需要凭据注入容器）；
+4. 跑 `terminal-bench@2.0` 子集（`--n-concurrent` 控制成本），用 `terminus-2` 中立脚手架测同一模型，和厂商脚手架对比；
+5. 轨迹升级：解析各 harness 原生事件流导出 ATIF v2 步骤，回答“它在哪一步、因为什么失败”；
+6. Docker 环境模式：~~任务补 `environment/Dockerfile`~~ 已在 v0.0.1 落地（本地目录退为快速通道）；Harbor 的云沙箱 provider（Daytona/Modal）仍未接。
 
 对应岗位关键词：**主流框架精通（Harbor/Inspect）、轨迹分析、跨 harness 公平比较**。
 
-## 阶段 3：自有任务集长大
+## 阶段 3：自有任务集长大（core 套件已落地，继续加难）
 
-- 难度梯度：smoke（分钟级）→ 真实仓库改动（带依赖安装与回归测试）→ 长程任务（多文件、多轮）；
-- 每题补 PASS_TO_PASS 回归项与防作弊项（如禁止改测试、禁止硬编码期望输出）；
+- 难度梯度：smoke（3 道 trivial/easy）→ core（4 道 medium，已落地）→ 真实仓库改动（带依赖安装与回归测试）→ 长程任务（多文件、多轮）；
+- ✅ 每题 PASS_TO_PASS 回归项与防作弊项（core 全员标配：可见项目测试作基线、隐藏判卷里嵌受保护文件哈希断言，改考卷必挂）；
+- 用弱模型/多模型把 core 刷出区分度：当前默认模型单次 4/4，需要对照才知道天花板在哪；
 - 成本维度：从原生 usage 记录 token 与费用，“pass 率/每美元”一起看；
 - LLM 裁判（可选）：独立 grader 模型 + rubric，只给确定性判卷覆盖不了的主观项，且永远不单独定论；
 - 失败分析报告：按 failure taxonomy 聚类，写成一篇可公开的分析（学 Terminal-Bench 的 error analysis 体例）。

@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from assay.agents import render_command  # noqa: E402
 from assay.models import Target  # noqa: E402
+from assay.parity import compare_rewards, harbor_rewards  # noqa: E402
 from assay.report import write_report  # noqa: E402
 from assay.runner import docker_exec_args, docker_run_args, run_trial  # noqa: E402
 from assay.tasks import discover_suite  # noqa: E402
@@ -123,6 +124,63 @@ class TestDockerArgs(unittest.TestCase):
         idx = args.index("timeout")
         self.assertEqual(args[idx + 1], "90s")
         self.assertEqual(args[idx + 2:], ["opencode", "run", "hi"])
+
+
+class TestCoreSuite(unittest.TestCase):
+    def setUp(self):
+        self.tasks = {t.task_id: t for t in discover_suite(ROOT / "suites" / "core")}
+
+    def test_core_shape(self):
+        self.assertEqual(
+            sorted(self.tasks),
+            ["csv-sales-summary", "fix-inventory-reservation",
+             "harden-config-loader", "normalize-user-records"],
+        )
+        for task in self.tasks.values():
+            self.assertEqual(task.difficulty, "medium")
+            self.assertEqual(task.agent_timeout_sec, 600)
+
+    def test_oracle_passes_and_nop_fails_every_core_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for tid, task in self.tasks.items():
+                oracle = run_trial(task, Target(name="oracle", agent="oracle"),
+                                   Path(tmp) / f"{tid}-oracle", 1)
+                nop = run_trial(task, Target(name="nop", agent="nop"),
+                                Path(tmp) / f"{tid}-nop", 1)
+                self.assertEqual(oracle["reward"], 1.0, f"{tid}: oracle must pass")
+                self.assertEqual(nop["reward"], 0.0, f"{tid}: nop must fail")
+
+
+class TestParityParsing(unittest.TestCase):
+    def test_harbor_rewards_strips_org_and_flags_exceptions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            cases = {
+                "t1__abc": {"task_name": "assay/task-one",
+                            "verifier_result": {"rewards": {"reward": 1.0}},
+                            "exception_info": None},
+                "t2__def": {"task_name": "assay/task-two",
+                            "verifier_result": {"rewards": {"reward": 0.0}},
+                            "exception_info": None},
+                "t3__ghi": {"task_name": "assay/task-three",
+                            "verifier_result": None,
+                            "exception_info": {"exception_type": "TimeoutError"}},
+            }
+            for trial, payload in cases.items():
+                trial_dir = job / trial
+                trial_dir.mkdir()
+                (trial_dir / "result.json").write_text(json.dumps(payload))
+            self.assertEqual(
+                harbor_rewards(job),
+                {"task-one": 1.0, "task-two": 0.0, "task-three": "error:TimeoutError"},
+            )
+
+    def test_compare_rewards_flags_mismatch(self):
+        rows = compare_rewards(
+            {"task-one": {"oracle": 1.0, "nop": 0.0}},
+            {"oracle": {"task-one": 1.0}, "nop": {"task-one": 1.0}},
+        )
+        self.assertEqual([r["match"] for r in rows], [True, False])
 
 
 @unittest.skipUnless(os.environ.get("ASSAY_DOCKER_TEST") == "1", "ASSAY_DOCKER_TEST=1 not set")
