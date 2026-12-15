@@ -23,7 +23,7 @@
 1. ✅ `uv tool install harbor`（0.28.0），真实 Harbor 跑本仓库全部任务；
 2. ✅ parity（oracle/nop）：同一任务集两套引擎的 reward 逐格一致（14/14），差异都是格式层（starter COPY、reward 路径、`[task]` 段），已修并记录在 `design.md` 第 5 节；`scripts/harbor_parity.py` 一键复跑；
 3. 用 Harbor 的 `opencode` agent 跑同一模型，与 assay 侧结果对照（agent 层 parity，需要凭据注入容器）；
-4. 跑 `terminal-bench@2.0` 子集（`--n-concurrent` 控制成本），用 `terminus-2` 中立脚手架测同一模型，和厂商脚手架对比；
+4. ✅ 跑 Terminal-Bench 2.1 子集试点（4 题经 oracle 守门，Harbor+opencode-v2，free 模型 DeepSeek/Hy 各 3/4，失败归因清晰，见 `results-terminal-bench-free-2026-12-15.md`；Harbor 容器内 npm 装 OpenCode 超时，改用镜像预装+`skip_install`，工具固化在 `scripts/prepare_tb_subset.py`）；剩 `terminus-2` 中立脚手架同题对照与扩子集；
 5. 轨迹升级：解析各 harness 原生事件流导出 ATIF v2 步骤，回答“它在哪一步、因为什么失败”；
 6. Docker 环境模式：~~任务补 `environment/Dockerfile`~~ 已在 v0.0.1 落地（本地目录退为快速通道）；Harbor 的云沙箱 provider（Daytona/Modal）仍未接。
 
