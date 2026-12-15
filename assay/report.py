@@ -33,7 +33,19 @@ def summarize(results: list) -> dict:
         key = (r["target"], r["agent"], r["model"])
         cell = cells.setdefault(key, {"trials": 0, "reward_sum": 0.0, "passed": 0,
                                       "errors": 0, "duration_sum": 0.0,
+                                      "usage": {"input_tokens": 0, "output_tokens": 0,
+                                                "reasoning_tokens": 0, "cache_read_tokens": 0,
+                                                "cache_write_tokens": 0, "cost_usd": 0.0,
+                                                "steps": 0, "trials": 0},
                                       "by_task": defaultdict(lambda: {"trials": 0, "passed": 0})})
+        usage = r.get("usage")
+        if isinstance(usage, dict):
+            cell_usage = cell["usage"]
+            for field in ("input_tokens", "output_tokens", "reasoning_tokens",
+                          "cache_read_tokens", "cache_write_tokens", "steps"):
+                cell_usage[field] += int(usage.get(field) or 0)
+            cell_usage["cost_usd"] += float(usage.get("cost_usd") or 0)
+            cell_usage["trials"] += 1
         cell["trials"] += 1
         cell["reward_sum"] += float(r["reward"])
         cell["duration_sum"] += float(r.get("agent_duration_sec") or 0)
@@ -58,12 +70,15 @@ def summarize(results: list) -> dict:
     summary_cells = []
     for (target, agent, model), cell in sorted(cells.items()):
         trials = cell["trials"]
+        cell_usage = dict(cell["usage"])
+        cell_usage["cost_usd"] = round(cell_usage["cost_usd"], 6)
         summary_cells.append({
             "target": target, "agent": agent, "model": model,
             "trials": trials,
             "pass_rate": round(cell["passed"] / trials, 4) if trials else 0.0,
             "mean_reward": round(cell["reward_sum"] / trials, 4) if trials else 0.0,
             "errors": cell["errors"],
+            "usage": cell_usage,
             "mean_duration_sec": round(cell["duration_sum"] / trials, 2) if trials else 0.0,
             "by_task": {k: {"trials": v["trials"], "passed": v["passed"]}
                         for k, v in sorted(cell["by_task"].items())},
@@ -87,6 +102,11 @@ def _matrix_rows(summary: dict, task_ids: list) -> list:
             row.append(f"{t['passed']}/{t['trials']}" if t else "—")
         row.append(f"{cell['pass_rate']:.0%} (mean {cell['mean_reward']:.2f}, "
                    f"{cell['trials']} trials, {cell['errors']} errors)")
+        usage = cell.get("usage") or {}
+        if usage.get("trials"):
+            total_tokens = (usage.get("input_tokens", 0) + usage.get("output_tokens", 0)
+                            + usage.get("reasoning_tokens", 0))
+            row[-1] += f" tokens {total_tokens} ({usage['trials']} priced trials)"
         rows.append(row)
     return header, rows
 

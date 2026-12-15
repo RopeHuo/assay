@@ -20,8 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from assay.agents import render_command  # noqa: E402
 from assay.models import Target  # noqa: E402
 from assay.parity import compare_rewards, harbor_rewards  # noqa: E402
-from assay.report import write_report  # noqa: E402
-from assay.runner import docker_exec_args, docker_run_args, run_trial  # noqa: E402
+from assay.report import summarize, write_report  # noqa: E402
+from assay.runner import docker_exec_args, docker_run_args, parse_agent_usage, run_trial  # noqa: E402
 from assay.tasks import discover_suite  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -105,6 +105,47 @@ class TestTrials(unittest.TestCase):
             md = (group / "summary.md").read_text(encoding="utf-8")
             self.assertIn("fix-off-by-one", md)
             self.assertTrue((group / "summary.html").is_file())
+
+
+class TestUsageParsing(unittest.TestCase):
+    def test_opencode_step_finish_tokens_summed(self):
+        lines = [
+            '{"type":"text","part":{"type":"text","text":"hi"}}',
+            '{"type":"step_finish","part":{"type":"step-finish","cost":0.5,'
+            '"tokens":{"input":100,"output":10,"reasoning":3,'
+            '"cache":{"read":40,"write":2}}}}',
+            'not json at all',
+            '{"type":"step_finish","part":{"type":"step-finish","cost":0.25,'
+            '"tokens":{"input":50,"output":5,"reasoning":0,'
+            '"cache":{"read":0,"write":0}}}}',
+        ]
+        usage = parse_agent_usage("opencode", ("\n".join(lines)).encode())
+        self.assertEqual(usage, {
+            "input_tokens": 150, "output_tokens": 15, "reasoning_tokens": 3,
+            "cache_read_tokens": 40, "cache_write_tokens": 2,
+            "cost_usd": 0.75, "steps": 2,
+        })
+
+    def test_non_opencode_and_empty_stream_return_none(self):
+        self.assertIsNone(parse_agent_usage("claude-code", b'{"tokens": {}}'))
+        self.assertIsNone(parse_agent_usage("opencode", b""))
+        self.assertIsNone(parse_agent_usage("opencode", b'{"type":"text"}'))
+
+    def test_summary_aggregates_usage_over_reported_trials_only(self):
+        def result(reward, usage):
+            return {"target": "t", "agent": "opencode", "model": "m",
+                    "task_id": "task-one", "reward": reward, "status": "completed",
+                    "failure_kind": "" if reward else "reward_zero",
+                    "agent_duration_sec": 1.0, "usage": usage}
+        priced = {"input_tokens": 10, "output_tokens": 2, "reasoning_tokens": 1,
+                  "cache_read_tokens": 3, "cache_write_tokens": 0,
+                  "cost_usd": 0.1, "steps": 2}
+        summary = summarize([result(1.0, priced), result(0.0, None)])
+        cell = summary["cells"][0]
+        self.assertEqual(cell["usage"]["input_tokens"], 10)
+        self.assertEqual(cell["usage"]["cost_usd"], 0.1)
+        self.assertEqual(cell["usage"]["trials"], 1)
+        self.assertEqual(cell["trials"], 2)
 
 
 class TestDockerArgs(unittest.TestCase):

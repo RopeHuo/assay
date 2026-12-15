@@ -209,6 +209,54 @@ def _parse_reward(reward_file: Path, verifier_exit: int | None) -> float:
     return 1.0 if verifier_exit == 0 else 0.0
 
 
+def parse_agent_usage(agent: str, stdout: bytes) -> dict | None:
+    """Aggregate token/cost usage from a harness's raw stdout.
+
+    OpenCode (`--format json`) reports per-step usage on `step_finish`
+    events: part.tokens {input, output, reasoning, cache{read, write}} and
+    part.cost. Other harnesses have different/no usage streams — return
+    None rather than guessing. Note: under subscription plans cost is
+    reported as 0; token counts remain meaningful.
+    """
+    if agent != "opencode":
+        return None
+    totals = {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cost_usd": 0.0,
+        "steps": 0,
+    }
+    found = False
+    for line in stdout.decode("utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(obj, dict) or obj.get("type") != "step_finish":
+            continue
+        part = obj.get("part")
+        tokens = part.get("tokens") if isinstance(part, dict) else None
+        if not isinstance(tokens, dict):
+            continue
+        found = True
+        totals["steps"] += 1
+        totals["input_tokens"] += int(tokens.get("input") or 0)
+        totals["output_tokens"] += int(tokens.get("output") or 0)
+        totals["reasoning_tokens"] += int(tokens.get("reasoning") or 0)
+        cache = tokens.get("cache") or {}
+        if isinstance(cache, dict):
+            totals["cache_read_tokens"] += int(cache.get("read") or 0)
+            totals["cache_write_tokens"] += int(cache.get("write") or 0)
+        totals["cost_usd"] += float(part.get("cost") or 0)
+    return totals if found else None
+
+
 def _classify(result: dict, run: dict, verifier_timed_out: bool) -> None:
     if verifier_timed_out:
         result["failure_kind"] = "verifier_timeout"
@@ -253,6 +301,7 @@ def run_trial(task: Task, target: Target, trial_dir: Path, attempt: int) -> dict
         "changed_files": [],
         "added_files": [],
         "removed_files": [],
+        "usage": None,
     }
     try:
         before = _snapshot(workspace)
@@ -285,6 +334,7 @@ def run_trial(task: Task, target: Target, trial_dir: Path, attempt: int) -> dict
             "duration_sec": result["agent_duration_sec"],
             "agent_exit_code": result["agent_exit_code"],
             "reward": result["reward"],
+            "usage": result.get("usage"),
         },
     }
     (trial_dir / "trajectory.json").write_text(
@@ -319,7 +369,8 @@ def _run_local(task, target, trial_dir, workspace, timeout, result) -> None:
     (trial_dir / "stdout.txt").write_bytes(_truncate(run["stdout"]))
     (trial_dir / "stderr.txt").write_bytes(_truncate(run["stderr"]))
     result.update({"agent_exit_code": run["exit_code"], "agent_timed_out": run["timed_out"],
-                   "agent_duration_sec": run["duration_sec"], "command": argv})
+                   "agent_duration_sec": run["duration_sec"], "command": argv,
+                   "usage": parse_agent_usage(target.agent, run["stdout"])})
     if run["missing"]:
         result["failure_kind"] = "agent_missing"
         result["error"] = f"executable not found: {argv[0]}"
@@ -355,6 +406,7 @@ def _run_docker(task, target, trial_dir, workspace, timeout, result) -> None:
         (trial_dir / "stderr.txt").write_bytes(_truncate(run["stderr"]))
         result.update({"agent_exit_code": run["exit_code"], "agent_timed_out": run["timed_out"],
                        "agent_duration_sec": run["duration_sec"], "command": argv,
+                       "usage": parse_agent_usage(target.agent, run["stdout"]),
                        "docker_image": image, "docker_container": name})
 
         # Verify phase: only now do tests enter the container.

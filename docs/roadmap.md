@@ -33,8 +33,8 @@
 
 - 难度梯度：smoke（3 道 trivial/easy）→ core（4 道 medium，已落地）→ 真实仓库改动（带依赖安装与回归测试）→ 长程任务（多文件、多轮）；
 - ✅ 每题 PASS_TO_PASS 回归项与防作弊项（core 全员标配：可见项目测试作基线、隐藏判卷里嵌受保护文件哈希断言，改考卷必挂）；
-- 用弱模型/多模型把 core 刷出区分度：当前默认模型单次 4/4，需要对照才知道天花板在哪；
-- 成本维度：从原生 usage 记录 token 与费用，“pass 率/每美元”一起看；
+- ✅ 多模型对照已跑（2026-12-15，DeepSeek/Hy 各两档 × core × n=3，见 `results-model-matrix-2026-12-15.md`）：结论是 core 只有效率轴区分度、通过率全在天花板——下一批任务必须先把难度拉上去（真实仓库改动带依赖、长程多步），再谈模型排名；
+- 成本维度：OpenCode 的 token/费用已接入（v0.2.1，订阅模式 cost=0 只看 token）；其他 harness 按各自 usage 格式补，“pass 率/每美元”一起看；
 - LLM 裁判（可选）：独立 grader 模型 + rubric，只给确定性判卷覆盖不了的主观项，且永远不单独定论；
 - 失败分析报告：按 failure taxonomy 聚类，写成一篇可公开的分析（学 Terminal-Bench 的 error analysis 体例）。
 

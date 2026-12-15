@@ -61,5 +61,5 @@
 
 - 轨迹只有原始文本流，没有逐工具步骤；逐步骤 ATIF 需要解析每个 harness 的原生事件流（opencode `--format json`、Claude 的 JSONL、Codex 的 JSONL）。
 - local 档隔离弱于 docker 档（同一宿主文件系统）；docker 档的工作区是宿主bind-mount，容器系统层隔离但工作区文件对宿主可见——刻意取舍，换取判卷阶段的简易状态交接。云沙箱 provider 未接。
-- 没有成本统计（token/费用）：各 harness 的 usage 口径不一，先有耗时，待接入原生 usage 后补。
+- 成本统计只覆盖 OpenCode：聚合其 `step_finish` 事件的 tokens/cost 进 `result.json` 与汇总（订阅模式 cost 上报 0，token 口径可用）；其他 harness 的 usage 格式各异，未接则记 null，不猜。首次矩阵实验见 `docs/results-model-matrix-2026-12-15.md`。
 - core 套件 4 道 medium 题用本机默认模型（OpenCode）单次尝试 4/4 通过（20–83 秒/题）：能证明题目可解、判卷不冤枉人，但区分度还没测出来——拉开档次需要弱模型对照或更难的题。

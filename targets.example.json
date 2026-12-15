@@ -4,6 +4,10 @@
     { "name": "nop", "agent": "nop" },
     { "name": "opencode-default", "agent": "opencode", "model": "" },
     { "name": "opencode-glm", "agent": "opencode", "model": "opencode-go/glm-5.3-flash" },
+    { "name": "opencode-deepseek-flash", "agent": "opencode", "model": "opencode-go/deepseek-v4.1-flash" },
+    { "name": "opencode-hy4-flash", "agent": "opencode", "model": "opencode-go/hy4-flash" },
+    { "name": "opencode-deepseek-pro", "agent": "opencode", "model": "opencode-go/deepseek-v4-pro" },
+    { "name": "opencode-hy4", "agent": "opencode", "model": "opencode-go/hy4" },
     { "name": "opencode-docker", "agent": "opencode", "model": "", "sandbox": "docker" },
     { "name": "claude-code-default", "agent": "claude-code", "model": "" },
     { "name": "codex-default", "agent": "codex", "model": "" }
