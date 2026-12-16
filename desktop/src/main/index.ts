@@ -79,21 +79,31 @@ interface Doctor {
   dockerCli: boolean;
   dockerDaemon: boolean;
   opencode: string;
+  claudeCode: string;
+  codex: string;
   runsRoot: string;
 }
 
+function firstLine(text: string): string {
+  return text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+}
+
 async function doctor(): Promise<Doctor> {
-  const [version, dockerVersion, dockerInfo, opencodeVersion] = await Promise.all([
+  const [version, dockerVersion, dockerInfo, opencodeVersion, claudeVersion, codexVersion] = await Promise.all([
     runCapture(engineCommand().file, [...engineCommand().prefix, "--version"], 20000),
     runCapture("docker", ["--version"]),
     runCapture("docker", ["info", "--format", "{{.ServerVersion}}"]),
     runCapture("opencode", ["--version"]),
+    runCapture("claude", ["--version"]),
+    runCapture("codex", ["--version"]),
   ]);
   return {
     engine: version.trim() || "unavailable",
     dockerCli: dockerVersion.trim().length > 0,
     dockerDaemon: /^[0-9]/.test(dockerInfo.trim()),
-    opencode: opencodeVersion.trim() || "not found",
+    opencode: firstLine(opencodeVersion) || "not found",
+    claudeCode: firstLine(claudeVersion) || "not found",
+    codex: firstLine(codexVersion) || "not found",
     runsRoot: runsRoot(),
   };
 }

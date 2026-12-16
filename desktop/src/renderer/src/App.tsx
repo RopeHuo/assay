@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Doctor, GroupInfo, RunProgress, Suite, TargetInfo, TrialDetail, TrialSummary, UsageInfo } from "../../preload/index";
 
 const api = window.assayApi;
+type GroupCell = GroupInfo["cells"][number];
 
 const isBuiltIn = (t: TargetInfo) => t.agent === "oracle" || t.agent === "nop";
 const isFreeTarget = (t: TargetInfo) => t.name.includes("-free") || t.model.includes("-free");
@@ -78,8 +79,23 @@ function friendlyTargetName(t: TargetInfo): string {
   if (hay.includes("deepseek")) return isFreeTarget(t) ? "DeepSeek（免费）" : "DeepSeek";
   if (hay.includes("hy4")) return isFreeTarget(t) ? "Hy（免费）" : "Hy";
   if (hay.includes("mimo")) return isFreeTarget(t) ? "MiMo（免费）" : "MiMo";
+  if (hay.includes("claude")) return "Claude Code（默认模型）";
+  if (hay.includes("codex")) return "Codex（默认模型）";
   if (hay.includes("glm")) return "GLM";
   return t.name;
+}
+const AGENT_COPY: Record<string, { name: string; desc: string }> = {
+  opencode: { name: "OpenCode", desc: "在电脑上动手做任务" },
+  "claude-code": { name: "Claude Code", desc: "在电脑上动手做任务" },
+  codex: { name: "Codex", desc: "在电脑上动手做任务" },
+};
+function friendlyAgentName(agent: string): string {
+  return AGENT_COPY[agent]?.name ?? agent;
+}
+function isSimpleModelTarget(t: TargetInfo): boolean {
+  if (isBuiltIn(t)) return false;
+  if (t.agent === "opencode") return isFreeTarget(t);
+  return true;
 }
 function friendlyTargetDesc(t: TargetInfo): string {
   if (t.agent === "oracle") return "不用 AI，用题目自带答案检查流程。";
@@ -219,6 +235,7 @@ export default function App() {
   const [simpleExpandedTask, setSimpleExpandedTask] = useState<string | null>(null);
 
   const [suiteName, setSuiteName] = useState("");
+  const [pickedAgents, setPickedAgents] = useState<Set<string>>(new Set(["opencode"]));
   const [pickedTargets, setPickedTargets] = useState<Set<string>>(new Set());
   const [pickedTasks, setPickedTasks] = useState<Set<string>>(new Set());
   const [sandbox, setSandbox] = useState("");
@@ -263,6 +280,8 @@ export default function App() {
     void api.listSuites().then((s) => { setSuites(s); const preferredSuite = s.find((x) => x.name === "smoke") ?? s[0]; if (preferredSuite) setSuiteName(preferredSuite.name); });
     void api.listTargets().then((t) => {
       setTargets(t);
+      const agents = [...new Set(t.filter((x) => !isBuiltIn(x)).map((x) => x.agent))];
+      if (agents.length) setPickedAgents(new Set([agents.includes("opencode") ? "opencode" : agents[0]]));
       const preferred =
         t.find((x) => x.name === "opencode-deepseek-flash-free") ??
         t.find((x) => isFreeTarget(x)) ??
@@ -351,9 +370,26 @@ export default function App() {
   const freeTargets = targets.filter((t) => isFreeTarget(t));
   const modelTargets = targets.filter((t) => !isBuiltIn(t) && !isFreeTarget(t));
   const builtInTargets = targets.filter((t) => isBuiltIn(t));
-  const simpleTargets = [...targets.filter((t) => isFreeTarget(t)), ...targets.filter((t) => t.agent === "oracle")];
-  const simplePickedTargets = simpleTargets.filter((t) => pickedTargets.has(t.name));
+  const agentAvailable = (agent: string) => {
+    if (!doctor) return false;
+    if (agent === "opencode") return doctor.opencode !== "not found";
+    if (agent === "claude-code") return doctor.claudeCode !== "not found";
+    if (agent === "codex") return doctor.codex !== "not found";
+    return false;
+  };
+  const simpleAgents = [...new Set(targets.filter((t) => !isBuiltIn(t)).map((t) => t.agent))].sort(
+    (a, b) => ["opencode", "claude-code", "codex"].indexOf(a) - ["opencode", "claude-code", "codex"].indexOf(b),
+  );
+  const simpleModelsForAgent = (agent: string) => targets.filter((t) => t.agent === agent && isSimpleModelTarget(t));
+  const oracleTarget = targets.find((t) => t.agent === "oracle");
+  const simplePickedTargets = targets.filter(
+    (t) => pickedTargets.has(t.name) && (t.agent === "oracle" || (pickedAgents.has(t.agent) && isSimpleModelTarget(t) && agentAvailable(t.agent))),
+  );
   const simpleEstimate = (suite?.tasks.length ?? 0) * simplePickedTargets.length;
+  const simpleSuites = [...suites].sort((a, b) => {
+    const order = (name: string) => (name === "smoke" ? 0 : name === "core" ? 1 : 2);
+    return order(a.name) - order(b.name);
+  });
   const simpleTaskGroups = taskIds.map((id) => {
     const records = trials.filter((t) => t.taskId === id);
     const cellTotal = group?.cells.reduce((sum, c) => sum + (c.byTask[id]?.trials ?? 0), 0) ?? 0;
@@ -365,6 +401,61 @@ export default function App() {
       passed: records.length ? records.filter((r) => r.reward >= 1).length : cellPassed,
     };
   });
+  const decorateCell = (c: GroupCell) => {
+    const info = targets.find((t) => t.name === c.target) ?? { name: c.target, agent: c.agent, model: c.model, sandbox: "" };
+    const passedCount = Object.values(c.byTask).reduce((s, t) => s + t.passed, 0);
+    const targetTrials = trials.filter((t) => t.target === c.target);
+    const durations = targetTrials.filter((t) => t.durationSec !== null).map((t) => t.durationSec as number);
+    const avgDuration = durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : null;
+    const connectionIssue = targetTrials.length > 0 && targetTrials.every((t) => t.status === "error");
+    return {
+      ...c,
+      passedCount,
+      totalCount: c.trials,
+      rate: c.trials ? passedCount / c.trials : 0,
+      avgDuration,
+      connectionIssue,
+      friendlyName: friendlyTargetName(info),
+      agentFriendly: friendlyAgentName(c.agent),
+    };
+  };
+  const simpleCompetitorCells = (group?.cells ?? [])
+    .filter((c) => c.agent !== "oracle" && c.agent !== "nop")
+    .map(decorateCell)
+    .sort((a, b) => b.passedCount - a.passedCount || (a.avgDuration ?? Infinity) - (b.avgDuration ?? Infinity));
+  const simpleReferenceCells = (group?.cells ?? []).filter((c) => c.agent === "oracle" || c.agent === "nop").map(decorateCell);
+  const simpleDisplayCells = simpleCompetitorCells.length ? simpleCompetitorCells : simpleReferenceCells;
+  const simpleCompPassed = simpleCompetitorCells.reduce((s, c) => s + c.passedCount, 0);
+  const simpleCompTotal = simpleCompetitorCells.reduce((s, c) => s + c.totalCount, 0);
+  const simpleCompRate = simpleCompTotal ? simpleCompPassed / simpleCompTotal : 0;
+  const cellTaskWord = (c: GroupCell, taskId: string) => {
+    const t = c.byTask[taskId];
+    if (!t) return "未测";
+    if (t.passed === t.trials) return "做对了";
+    if (t.passed === 0) return "还没做对";
+    return "有对有错";
+  };
+  const simpleDifferences = simpleCompetitorCells.length > 1
+    ? taskIds.flatMap((id) => {
+        const parts = simpleCompetitorCells.map((c) => `${c.friendlyName} ${cellTaskWord(c, id)}`);
+        const passedSet = new Set(simpleCompetitorCells.map((c) => c.byTask[id]?.passed ?? -1));
+        return passedSet.size > 1 ? [`「${friendlyTaskTitle(id, suite?.tasks.find((t) => t.id === id)?.title)}」：${parts.join("；")}`] : [];
+      })
+    : [];
+  const timedCompetitors = simpleCompetitorCells.filter((c) => c.avgDuration !== null);
+  const simpleSpeedText = timedCompetitors.length > 1
+    ? `平均每次用时：${timedCompetitors.map((c) => `${c.friendlyName} 约 ${formatDuration(c.avgDuration)}`).join("；")}。`
+    : "";
+  const simpleScoreTitle = simpleCompetitorCells.length ? `通过 ${simpleCompPassed} / ${simpleCompTotal} 次` : "这次只是检查流程";
+  const simpleScoreText = simpleCompetitorCells.length === 1
+    ? `${simpleCompetitorCells[0].friendlyName} 通过 ${simpleCompetitorCells[0].passedCount}/${simpleCompetitorCells[0].totalCount} 次${simpleCompetitorCells[0].avgDuration !== null ? `，平均每次约 ${formatDuration(simpleCompetitorCells[0].avgDuration)}` : ""}。`
+    : simpleCompetitorCells.length > 1
+      ? simpleDifferences.length
+        ? "已经能看出差距了，下面会逐项说明。"
+        : "这次通过次数一样，可能差在用时上，往下看每个 AI 的用时。"
+      : "标准答案应该全部通过；如果不是，说明这组题暂时不可信，去专业版看看。";
+  const simpleStatusValue = !doctor ? "正在准备…" : doctor.engine === "unavailable" ? "还差一点准备" : pickedAgents.size && ![...pickedAgents].some((a) => agentAvailable(a)) ? "需要先连接工具" : "可以开始";
+  const simpleOracleCell = simpleReferenceCells.find((c) => c.agent === "oracle");
 
   const progressElapsed = progress ? formatElapsed(now - progress.startedAt) : "0:00";
   const progressPct = progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
@@ -386,6 +477,20 @@ export default function App() {
     if (next.has(value)) next.delete(value); else next.add(value);
     apply(next);
   };
+
+  function toggleSimpleAgent(agent: string, available: boolean) {
+    if (!available) return;
+    const nextAgents = new Set(pickedAgents);
+    if (nextAgents.has(agent)) {
+      nextAgents.delete(agent);
+      const nextTargets = new Set(pickedTargets);
+      for (const t of targets) if (t.agent === agent) nextTargets.delete(t.name);
+      setPickedTargets(nextTargets);
+    } else {
+      nextAgents.add(agent);
+    }
+    setPickedAgents(nextAgents);
+  }
 
   async function startRun(overrides?: { targets?: string[]; sandbox?: string; nAttempts?: number; jobs?: number; tasks?: string[] }) {
     if (!suite || running) return;
@@ -412,7 +517,7 @@ export default function App() {
       targets: simplePickedTargets.map((t) => t.name),
       sandbox: "local",
       nAttempts: 1,
-      jobs: 2,
+      jobs: Math.min(4, Math.max(2, simplePickedTargets.length)),
       tasks: [],
     });
   }
@@ -471,7 +576,7 @@ export default function App() {
               <StatusPill ok={null} label="Engine" value="Probing…" />
             )
           ) : (
-            <StatusPill ok={doctor ? doctor.engine !== "unavailable" : null} label="状态" value={doctor ? (doctor.engine !== "unavailable" ? "可以开始" : "还差一点准备") : "正在准备…"} />
+            <StatusPill ok={doctor ? doctor.engine !== "unavailable" && (pickedAgents.size === 0 || [...pickedAgents].some((a) => agentAvailable(a))) : null} label="状态" value={simpleStatusValue} />
           )}
           <button type="button" className={`icon-button ${refreshing ? "spinning" : ""}`} title="刷新状态与运行记录" onClick={() => void refreshDoctor()}>
             <RefreshIcon />
@@ -485,7 +590,7 @@ export default function App() {
             <section className="simple-hero rise">
               <p className="mono-label">简单版</p>
               <h1>不用懂代码，<br />也能看懂 AI 做得怎么样</h1>
-              <p>选一包任务，再选要测的 AI。点开始后，这里只告诉你一件事：做对了，还是还没做对。专业细节都在“专业版”里。</p>
+              <p>先选任务，再选工具和模型。选好后会同时开测；选多个时，下面会直接对比谁做对了、谁还没做对。专业细节都在“专业版”里。</p>
             </section>
 
             <div className="simple-steps">
@@ -498,7 +603,7 @@ export default function App() {
                   </div>
                 </div>
                 <div className="simple-options">
-                  {suites.map((s) => {
+                  {simpleSuites.map((s) => {
                     const selected = suite?.name === s.name;
                     return (
                       <button key={s.name} type="button" className={`simple-option ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => { setSuiteName(s.name); setPickedTasks(new Set()); }}>
@@ -518,25 +623,76 @@ export default function App() {
                 <div className="simple-card-head">
                   <span className="simple-step">2</span>
                   <div>
-                    <h3>选 AI</h3>
-                    <p>这里只放免费模型和标准答案，不会误花钱。</p>
+                    <h3>选工具和模型</h3>
+                    <p>工具负责动手，模型负责思考。先选工具，再选它的模型；可以多选，会同时开测。</p>
                   </div>
                 </div>
-                <div className="simple-targets">
-                  {simpleTargets.map((t) => {
-                    const selected = pickedTargets.has(t.name);
+                <p className="simple-sub-label">先选工具（可多选）</p>
+                <div className="simple-agents">
+                  {simpleAgents.map((agent) => {
+                    const available = agentAvailable(agent);
+                    const selected = pickedAgents.has(agent);
                     return (
-                      <button key={t.name} type="button" className={`simple-option ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => toggle(pickedTargets, t.name, setPickedTargets)}>
+                      <button
+                        key={agent}
+                        type="button"
+                        className={`simple-agent ${selected ? "selected" : ""}`}
+                        aria-pressed={selected}
+                        disabled={!available}
+                        title={available ? AGENT_COPY[agent]?.desc : "这台电脑还没连接好这个工具"}
+                        onClick={() => toggleSimpleAgent(agent, available)}
+                      >
                         <span className="simple-option-main">
-                          <strong>{friendlyTargetName(t)}</strong>
-                          <span>{friendlyTargetDesc(t)}</span>
+                          <strong>{friendlyAgentName(agent)}</strong>
+                          <span>{AGENT_COPY[agent]?.desc ?? "执行任务的工具"}</span>
                         </span>
-                        <span className="simple-check">{selected ? <CheckIcon /> : null}</span>
+                        <span className={`simple-agent-state ${available ? "ok" : ""}`}>{doctor ? (available ? "已连接" : "未连接") : "确认中"}</span>
                       </button>
                     );
                   })}
-                  {simpleTargets.length === 0 && <p className="simple-empty-note">正在准备可测的 AI…</p>}
+                  {simpleAgents.length === 0 && <p className="simple-empty-note">正在准备可用的工具…</p>}
                 </div>
+
+                <p className="simple-sub-label">再选模型（可多选）</p>
+                {[...pickedAgents].sort((a, b) => simpleAgents.indexOf(a) - simpleAgents.indexOf(b)).map((agent) => {
+                  const available = agentAvailable(agent);
+                  const models = simpleModelsForAgent(agent);
+                  return (
+                    <div key={agent} className="simple-model-group">
+                      <p className="simple-group-label">{friendlyAgentName(agent)} 的模型</p>
+                      <div className="simple-options">
+                        {models.map((t) => {
+                          const selected = pickedTargets.has(t.name);
+                          return (
+                            <button key={t.name} type="button" className={`simple-option ${selected ? "selected" : ""}`} aria-pressed={selected} disabled={!available} onClick={() => toggle(pickedTargets, t.name, setPickedTargets)}>
+                              <span className="simple-option-main">
+                                <strong>{friendlyTargetName(t)}</strong>
+                                <span>{friendlyTargetDesc(t)}</span>
+                              </span>
+                              <span className="simple-check">{selected ? <CheckIcon /> : null}</span>
+                            </button>
+                          );
+                        })}
+                        {models.length === 0 && <p className="simple-empty-note">这个工具还没有可直接测试的模型。</p>}
+                        {!available && <p className="simple-empty-note">这台电脑还没连接好{friendlyAgentName(agent)}，先用已连接的工具。</p>}
+                      </div>
+                    </div>
+                  );
+                })}
+                {pickedAgents.size === 0 && <p className="simple-empty-note">先选一个工具，再选它的模型。</p>}
+
+                {oracleTarget && (
+                  <>
+                    <p className="simple-sub-label">想先检查流程时</p>
+                    <button type="button" className={`simple-option ${pickedTargets.has(oracleTarget.name) ? "selected" : ""}`} aria-pressed={pickedTargets.has(oracleTarget.name)} onClick={() => toggle(pickedTargets, oracleTarget.name, setPickedTargets)}>
+                      <span className="simple-option-main">
+                        <strong>标准答案（不用 AI）</strong>
+                        <span>用题目自带答案跑一遍，确认流程和判卷正常。</span>
+                      </span>
+                      <span className="simple-check">{pickedTargets.has(oracleTarget.name) ? <CheckIcon /> : null}</span>
+                    </button>
+                  </>
+                )}
               </section>
             </div>
 
@@ -549,7 +705,7 @@ export default function App() {
                     <div className="simple-progress"><span className="progress-track"><span className="progress-fill" style={{ display: "block", width: `${progressPct}%` }} /></span></div>
                   </>
                 ) : (
-                  <p>{running ? "正在准备第一项…" : simplePickedTargets.length ? `这次会测 ${simpleEstimate} 次。简单版固定测整包任务，不需要你设置参数。` : "请先在上面选一个 AI。"}</p>
+                  <p>{running ? "正在准备第一项…" : simplePickedTargets.length ? `这次会同时测 ${simplePickedTargets.length} 个组合、共 ${simpleEstimate} 次。简单版固定测整包任务，不需要你设置参数。` : "请先选工具，再选至少一个模型。"}</p>
                 )}
               </div>
               {running ? (
@@ -565,30 +721,64 @@ export default function App() {
               <section className="rise" style={{ animationDelay: "180ms" }}>
                 <div className="simple-result-head">
                   <div>
-                    <p className="mono-label">最新结果</p>
+                    <p className="mono-label">{running ? "上一次结果（这次跑完会更新）" : "最新结果"}</p>
                     <h2>{formatGroupDate(group.id)} · {friendlySuiteName(suites.find((s) => s.name === groupSuite(group.id)) ?? suite ?? { name: groupSuite(group.id), path: "", tasks: [] } as Suite)}</h2>
                   </div>
                   <button type="button" className="simple-link" onClick={() => setMode("pro")}>查看专业版详情</button>
                 </div>
 
                 <div className="simple-score">
-                  <div className="simple-score-number">{totalTrials ? `${Math.round(passRate * 100)}%` : "—"}</div>
+                  <div className="simple-score-number">{simpleCompetitorCells.length ? `${Math.round(simpleCompRate * 100)}%` : "—"}</div>
                   <div>
-                    <strong>{totalTrials ? `通过 ${totalPassed} / ${totalTrials} 次` : "还没有结果"}</strong>
-                    <p>{totalTrials ? (passRate === 1 ? "全部通过，很好。" : passRate >= 0.5 ? "大部分通过了。下面看看是哪一题还没做对。" : "这次还没通过。下面会告诉你每一题的结果。") : "等这次测试完成后，这里会显示结果。"}</p>
+                    <strong>{simpleScoreTitle}</strong>
+                    <p>{simpleScoreText}</p>
                   </div>
                 </div>
+
+                {simpleDisplayCells.length !== 1 && simpleDisplayCells.length > 0 && (
+                  <>
+                    <div className="simple-model-grid">
+                      {simpleDisplayCells.map((c) => (
+                        <div key={c.target} className="simple-model-card">
+                          <p className="mono-label">{c.agentFriendly}</p>
+                          <strong>{c.friendlyName}</strong>
+                          <div className="simple-model-score">通过 {c.passedCount}/{c.totalCount}</div>
+                          <span className="progress-track"><span className={`progress-fill ${passClass(c.rate)}`} style={{ display: "block", width: `${Math.round(c.rate * 100)}%` }} /></span>
+                          <span className="simple-model-sub">{c.connectionIssue ? "这次没连上，点下面对应题目看详情" : c.avgDuration !== null ? `平均每次约 ${formatDuration(c.avgDuration)}` : "用时还没记录"}</span>
+                        </div>
+                      ))}
+                    </div>
+                    {simpleCompetitorCells.length > 1 && (
+                      <div className="simple-compare-summary">
+                        <p className="mono-label">这次的差别</p>
+                        {simpleDifferences.slice(0, 4).map((d) => <p key={d}>{d}</p>)}
+                        {simpleDifferences.length === 0 && <p>这次通过次数一样，没有哪一题单独拉开差距。</p>}
+                        {simpleDifferences.length > 4 && <p>还有 {simpleDifferences.length - 4} 题有差距，下面逐题能看到。</p>}
+                        {simpleSpeedText && <p>{simpleSpeedText}</p>}
+                      </div>
+                    )}
+                    {simpleCompetitorCells.length === 0 && (
+                      <p className="simple-ref-note">这次测的是检查流程，不是 AI 能力。标准答案应全部通过；“什么都不做”应全部不通过。</p>
+                    )}
+                  </>
+                )}
+                {simpleCompetitorCells.length > 0 && simpleOracleCell && (
+                  <p className="simple-ref-note">参考：标准答案通过 {simpleOracleCell.passedCount}/{simpleOracleCell.totalCount} 次（用来确认题目和判卷正常）。</p>
+                )}
 
                 {runs.length > 1 && (
                   <div className="simple-history">
                     <p className="mono-label">最近测试</p>
                     <div className="simple-history-row">
                       {runs.slice(0, 8).map((g) => {
-                        const rate = g.trials ? groupPassed(g) / g.trials : 0;
+                        const compCells = g.cells.filter((c) => c.agent !== "oracle" && c.agent !== "nop");
+                        const compPassed = compCells.reduce((s, c) => s + Object.values(c.byTask).reduce((a, t) => a + t.passed, 0), 0);
+                        const compTotal = compCells.reduce((s, c) => s + c.trials, 0);
+                        const rateLabel = compCells.length && compTotal ? `通过 ${Math.round((compPassed / compTotal) * 100)}%` : "检查流程";
                         return (
                           <button key={g.id} type="button" className={`simple-history-card ${g.id === group.id ? "selected" : ""}`} aria-pressed={g.id === group.id} onClick={() => { setGroupId(g.id); setSimpleExpandedTask(null); }}>
                             <strong>{formatGroupDate(g.id)}</strong>
-                            <span>{SUITE_COPY[groupSuite(g.id)]?.name ?? groupSuite(g.id)} · 通过 {Math.round(rate * 100)}%</span>
+                            <span>{SUITE_COPY[groupSuite(g.id)]?.name ?? groupSuite(g.id)} · {rateLabel}</span>
                           </button>
                         );
                       })}
@@ -602,6 +792,7 @@ export default function App() {
                     const tone = !g.total ? "pending" : g.passed === g.total ? "ok" : g.passed === 0 ? "fail" : "partial";
                     const expanded = simpleExpandedTask === g.id;
                     const fallbackTitle = suite?.tasks.find((t) => t.id === g.id)?.title;
+                    const compareBits = simpleCompetitorCells.map((c) => `${c.friendlyName} ${cellTaskWord(c, g.id)}`).join(" · ");
                     return (
                       <article key={g.id} className="simple-task-card">
                         <button type="button" className="simple-task-head" aria-expanded={expanded} onClick={() => setSimpleExpandedTask(expanded ? null : g.id)}>
@@ -609,6 +800,7 @@ export default function App() {
                           <span className="simple-task-main">
                             <strong>{friendlyTaskTitle(g.id, fallbackTitle)}</strong>
                             <span>{g.total ? `通过 ${g.passed} / ${g.total} 次` : "正在读取这次结果…"}</span>
+                            {simpleCompetitorCells.length > 1 && <span className="simple-task-compare">{compareBits}</span>}
                           </span>
                           <span className="simple-task-toggle">{expanded ? "收起" : "看看"}</span>
                         </button>
@@ -639,7 +831,7 @@ export default function App() {
             ) : (
               <section className="simple-empty rise">
                 <h2>还没有结果</h2>
-                <p>选好任务和 AI，点“开始测试”。完成后，这里会用简单的说法告诉你哪题做对了、哪题还没做对。</p>
+                <p>选好任务、工具和模型，点“开始测试”。完成后，这里会用简单的说法告诉你每题做对了还是没做对；选多个时会直接对比差别。</p>
               </section>
             )}
           </div>

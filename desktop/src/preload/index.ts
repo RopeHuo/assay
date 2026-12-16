@@ -5,6 +5,8 @@ export interface Doctor {
   dockerCli: boolean;
   dockerDaemon: boolean;
   opencode: string;
+  claudeCode: string;
+  codex: string;
   runsRoot: string;
 }
 export interface SuiteTask { id: string; title: string; category: string; difficulty: string; tags: string[] }

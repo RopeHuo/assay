@@ -5,7 +5,7 @@
 ## 安装（1 分钟）
 
 1. 从 GitHub Release 下载 `assay-<版本>-arm64.dmg`：
-   https://github.com/RopeHuo/assay/releases （选最新版 v0.3.2+）
+   https://github.com/RopeHuo/assay/releases （选最新版 v0.3.3+）
 2. 打开 DMG，把 `assay.app` 拖进 Applications。
 3. **首次打开会提示"已损坏/无法验证开发者"**——这是因为包是 ad-hoc 签名、未做 Apple 公证（没有付费开发者证书），不是真损坏。任选其一解除隔离：
    - 在 Finder 里**右键点 assay.app → 打开 → 打开**；或
@@ -37,19 +37,19 @@ opencode run --model opencode/deepseek-v4.1-flash-free "Reply with exactly: OK" 
 
 打开默认是**简单版**（普通用户也能看懂）：
 
-1. 任务默认选“快速体验”，AI 默认选 DeepSeek（免费）；点“开始测试”，日志不用看，结果区会逐题显示“做对了 / 还没做对”。想完全零模型消耗，就改勾“标准答案”。
-2. 点任意一题的“看看”：只显示通俗结论和用了多久；点“技术详情”会切到专业版定位那条记录。
-3. 顶部切到**专业版**：能看任务筛选、全部模型目标、local/docker、重复次数、实时日志、模型矩阵，以及 diff / 轨迹 / 判卷输出 / 结构化 result。
-4. （可选）装好 OpenCode 后，简单版勾 DeepSeek/Hy/MiMo 免费模型跑“正式挑战”，或专业版跑单任务多尝试：真实模型参与，但走 free 档。
+1. 任务默认选“快速体验”，工具默认选 OpenCode（已连接），模型默认选 DeepSeek（免费）；点“开始测试”会看到真实进度条。想零模型消耗，就在模型区下方改勾“标准答案（不用 AI）”。
+2. 想对比差距：再勾 Hy（免费）或 MiMo（免费）一起测（会同时开测）。结果区会按模型分别显示通过次数和平均用时，并在“这次的差别”里逐题说明谁做对了、谁还没做对；分数一样时也会显示用时差距。
+3. 点任意一题的“看看”：只显示通俗结论和用了多久；点“技术详情”会切到专业版定位那条记录。
+4. 顶部切到**专业版**：能看任务筛选、全部模型目标、local/docker、重复次数、实时日志、模型矩阵，以及 diff / 轨迹 / 判卷输出 / 结构化 result。
 
 ## 数据在哪、怎么反馈问题
 
 - GUI 的运行记录在：`~/Library/Application Support/assay-desktop/runs/`（每组一个目录，含 summary、每 trial 的 result.json/diff/轨迹/判卷输出），和命令行版的仓库 `runs/` 互不干扰。
-- 反馈时请带上：①顶部三个状态灯是什么状态 ②出问题那组的组名 ③该组目录打包（或至少 `summary.json` + 失败 trial 的 `result.json`、`verifier-stdout.txt`）。组名在 GUI 历史列表里能看到。
+- 反馈时请带上：①顶部的状态和工具选择（简单版只显示一个状态，专业版有三个状态灯）②出问题那组的组名 ③该组目录打包（或至少 `summary.json` + 失败 trial 的 `result.json`、`verifier-stdout.txt`）。组名在 GUI 历史列表里能看到。
 
 ## 已知限制
 
 - 仅 Apple Silicon；Windows/Linux/Intel 未构建。
 - 未公证签名，目标机首次打开要走上面的解除隔离步骤。
-- claude-code / codex 两个目标在本机未装对应 CLI 时会显示 agent_missing（预期行为，不影响其他目标）。
+- Claude Code / Codex 在简单版里未装对应 CLI 时显示“未连接”且不可选；在专业版里运行会报 agent_missing（预期行为，不影响其他目标）。
 - GUI 里 `opencode-go/*` 目标是付费模型，测试请优先用 `*-free` 目标或 oracle/nop。
