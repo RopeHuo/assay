@@ -49,6 +49,57 @@ function passClass(rate: number): string {
   return rate >= 0.999 ? "good" : rate >= 0.5 ? "warn" : "bad";
 }
 
+const SUITE_COPY: Record<string, { name: string; desc: string }> = {
+  smoke: { name: "快速体验", desc: "简单任务，先看看流程顺不顺。" },
+  core: { name: "正式挑战", desc: "中等难度，更容易看出 AI 之间的差距。" },
+};
+const TASK_COPY: Record<string, string> = {
+  "fix-off-by-one": "算页数（修一个小错误）",
+  "add-slugify": "生成网址短名",
+  "scope-report": "写报告（其他文件不许乱改）",
+  "fix-inventory-reservation": "库存下单别出错",
+  "harden-config-loader": "配置别互相冲突",
+  "csv-sales-summary": "销售表格汇总",
+  "normalize-user-records": "整理用户记录",
+};
+function friendlySuiteName(s: Suite): string {
+  return SUITE_COPY[s.name]?.name ?? s.name;
+}
+function friendlySuiteDesc(s: Suite): string {
+  return SUITE_COPY[s.name]?.desc ?? `${s.tasks.length} 个任务，结果会逐个显示。`;
+}
+function friendlyTaskTitle(taskId: string, fallback?: string): string {
+  return TASK_COPY[taskId] ?? fallback ?? taskId.replace(/-/g, " ");
+}
+function friendlyTargetName(t: TargetInfo): string {
+  if (t.agent === "oracle") return "标准答案";
+  if (t.agent === "nop") return "什么都不做";
+  const hay = `${t.name} ${t.model}`.toLowerCase();
+  if (hay.includes("deepseek")) return isFreeTarget(t) ? "DeepSeek（免费）" : "DeepSeek";
+  if (hay.includes("hy4")) return isFreeTarget(t) ? "Hy（免费）" : "Hy";
+  if (hay.includes("mimo")) return isFreeTarget(t) ? "MiMo（免费）" : "MiMo";
+  if (hay.includes("glm")) return "GLM";
+  return t.name;
+}
+function friendlyTargetDesc(t: TargetInfo): string {
+  if (t.agent === "oracle") return "不用 AI，用题目自带答案检查流程。";
+  if (t.agent === "nop") return "故意空着，用来确认判卷没有放水。";
+  if (isFreeTarget(t)) return "免费模型，适合体验和测试。";
+  return "需要你的 OpenCode 订阅额度。";
+}
+function friendlyFailure(t: TrialSummary): string {
+  if (t.reward >= 1) return "做对了";
+  if (t.status === "error") return "这次没跑完，环境可能没准备好";
+  switch (t.failureKind) {
+    case "agent_timeout": return "超时了，还没做完";
+    case "verifier_timeout": return "检查结果时超时";
+    case "agent_exit_nonzero": return "运行中出了问题，看看详情";
+    case "agent_missing": return "还没连接好这个 AI";
+    case "infra_error": return "这次运行出了问题";
+    default: return "还没做对";
+  }
+}
+
 function BrandMark() {
   return (
     <svg width="34" height="24" viewBox="0 0 34 24" fill="none" aria-hidden="true">
@@ -150,6 +201,8 @@ export default function App() {
   const [targets, setTargets] = useState<TargetInfo[]>([]);
   const [runs, setRuns] = useState<GroupInfo[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [mode, setMode] = useState<"simple" | "pro">(() => (localStorage.getItem("assay-ui-mode") === "pro" ? "pro" : "simple"));
+  const [simpleExpandedTask, setSimpleExpandedTask] = useState<string | null>(null);
 
   const [suiteName, setSuiteName] = useState("");
   const [pickedTargets, setPickedTargets] = useState<Set<string>>(new Set());
@@ -191,7 +244,7 @@ export default function App() {
 
   useEffect(() => {
     void api.doctor().then(setDoctor);
-    void api.listSuites().then((s) => { setSuites(s); if (s[0]) setSuiteName(s[0].name); });
+    void api.listSuites().then((s) => { setSuites(s); const preferredSuite = s.find((x) => x.name === "smoke") ?? s[0]; if (preferredSuite) setSuiteName(preferredSuite.name); });
     void api.listTargets().then((t) => {
       setTargets(t);
       const preferred =
@@ -210,6 +263,8 @@ export default function App() {
     });
     return () => { offLog(); offDone(); };
   }, [refreshRuns]);
+
+  useEffect(() => { localStorage.setItem("assay-ui-mode", mode); }, [mode]);
 
   useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [log]);
 
@@ -260,6 +315,20 @@ export default function App() {
   const freeTargets = targets.filter((t) => isFreeTarget(t));
   const modelTargets = targets.filter((t) => !isBuiltIn(t) && !isFreeTarget(t));
   const builtInTargets = targets.filter((t) => isBuiltIn(t));
+  const simpleTargets = [...targets.filter((t) => isFreeTarget(t)), ...targets.filter((t) => t.agent === "oracle")];
+  const simplePickedTargets = simpleTargets.filter((t) => pickedTargets.has(t.name));
+  const simpleEstimate = (suite?.tasks.length ?? 0) * simplePickedTargets.length;
+  const simpleTaskGroups = taskIds.map((id) => {
+    const records = trials.filter((t) => t.taskId === id);
+    const cellTotal = group?.cells.reduce((sum, c) => sum + (c.byTask[id]?.trials ?? 0), 0) ?? 0;
+    const cellPassed = group?.cells.reduce((sum, c) => sum + (c.byTask[id]?.passed ?? 0), 0) ?? 0;
+    return {
+      id,
+      records,
+      total: records.length || cellTotal,
+      passed: records.length ? records.filter((r) => r.reward >= 1).length : cellPassed,
+    };
+  });
 
   const toggle = (set: Set<string>, value: string, apply: (s: Set<string>) => void) => {
     const next = new Set(set);
@@ -267,19 +336,32 @@ export default function App() {
     apply(next);
   };
 
-  async function startRun() {
+  async function startRun(overrides?: { targets?: string[]; sandbox?: string; nAttempts?: number; jobs?: number; tasks?: string[] }) {
     if (!suite || running) return;
     setLog("");
     setRunning(true);
     const res = await api.startRun({
       suitePath: suite.path,
-      targets: [...pickedTargets],
-      sandbox,
-      nAttempts,
-      jobs,
-      tasks: [...pickedTasks],
+      targets: overrides?.targets ?? [...pickedTargets],
+      sandbox: overrides?.sandbox ?? sandbox,
+      nAttempts: overrides?.nAttempts ?? nAttempts,
+      jobs: overrides?.jobs ?? jobs,
+      tasks: overrides?.tasks ?? [...pickedTasks],
     });
     if (!res.ok) { setRunning(false); setLog(`[error] ${res.error ?? "could not start"}\n`); }
+  }
+
+  async function startSimpleRun() {
+    if (!suite || running || simplePickedTargets.length === 0) return;
+    setPickedTasks(new Set());
+    setSimpleExpandedTask(null);
+    await startRun({
+      targets: simplePickedTargets.map((t) => t.name),
+      sandbox: "local",
+      nAttempts: 1,
+      jobs: 2,
+      tasks: [],
+    });
   }
 
   const r = detail?.result ?? {};
@@ -317,18 +399,26 @@ export default function App() {
         <BrandMark />
         <span>
           <span className="brand-name">assay</span>
-          <span className="brand-sub" style={{ display: "block" }}>Any model × any harness</span>
+          <span className="brand-sub" style={{ display: "block", textTransform: mode === "simple" ? "none" : undefined, letterSpacing: mode === "simple" ? "0.02em" : undefined }}>{mode === "simple" ? "看懂 AI 做得怎么样" : "Any model × any harness"}</span>
+        </span>
+        <span className="mode-switch" role="group" aria-label="界面模式">
+          <button type="button" className={mode === "simple" ? "selected" : ""} aria-pressed={mode === "simple"} onClick={() => setMode("simple")}>简单版</button>
+          <button type="button" className={mode === "pro" ? "selected" : ""} aria-pressed={mode === "pro"} onClick={() => setMode("pro")}>专业版</button>
         </span>
         <span style={{ flex: 1 }} />
         <span className="status-cluster">
-          {doctor ? (
-            <>
-              <StatusPill ok={doctor.engine !== "unavailable"} label="Engine" value={doctor.engine.replace("assay ", "")} title={doctor.engine} />
-              <StatusPill ok={doctor.dockerDaemon} label="Docker" value={doctor.dockerDaemon ? "Ready" : doctor.dockerCli ? "Daemon down" : "Not found"} />
-              <StatusPill ok={doctor.opencode !== "not found"} label="OpenCode" value={doctor.opencode} title={doctor.opencode} />
-            </>
+          {mode === "pro" ? (
+            doctor ? (
+              <>
+                <StatusPill ok={doctor.engine !== "unavailable"} label="Engine" value={doctor.engine.replace("assay ", "")} title={doctor.engine} />
+                <StatusPill ok={doctor.dockerDaemon} label="Docker" value={doctor.dockerDaemon ? "Ready" : doctor.dockerCli ? "Daemon down" : "Not found"} />
+                <StatusPill ok={doctor.opencode !== "not found"} label="OpenCode" value={doctor.opencode} title={doctor.opencode} />
+              </>
+            ) : (
+              <StatusPill ok={null} label="Engine" value="Probing…" />
+            )
           ) : (
-            <StatusPill ok={null} label="Engine" value="Probing…" />
+            <StatusPill ok={doctor ? doctor.engine !== "unavailable" : null} label="状态" value={doctor ? (doctor.engine !== "unavailable" ? "可以开始" : "还差一点准备") : "正在准备…"} />
           )}
           <button type="button" className={`icon-button ${refreshing ? "spinning" : ""}`} title="刷新状态与运行记录" onClick={() => void refreshDoctor()}>
             <RefreshIcon />
@@ -336,6 +426,165 @@ export default function App() {
         </span>
       </header>
 
+      {mode === "simple" ? (
+        <main className="simple-main">
+          <div className="simple-inner">
+            <section className="simple-hero rise">
+              <p className="mono-label">简单版</p>
+              <h1>不用懂代码，<br />也能看懂 AI 做得怎么样</h1>
+              <p>选一包任务，再选要测的 AI。点开始后，这里只告诉你一件事：做对了，还是还没做对。专业细节都在“专业版”里。</p>
+            </section>
+
+            <div className="simple-steps">
+              <section className="simple-card rise" style={{ animationDelay: "50ms" }}>
+                <div className="simple-card-head">
+                  <span className="simple-step">1</span>
+                  <div>
+                    <h3>选任务</h3>
+                    <p>先用“快速体验”看看流程，再试“正式挑战”。</p>
+                  </div>
+                </div>
+                <div className="simple-options">
+                  {suites.map((s) => {
+                    const selected = suite?.name === s.name;
+                    return (
+                      <button key={s.name} type="button" className={`simple-option ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => { setSuiteName(s.name); setPickedTasks(new Set()); }}>
+                        <span className="simple-option-main">
+                          <strong>{friendlySuiteName(s)}</strong>
+                          <span>{friendlySuiteDesc(s)}</span>
+                        </span>
+                        <span className="simple-option-meta">{s.tasks.length} 个任务</span>
+                      </button>
+                    );
+                  })}
+                  {suites.length === 0 && <p className="simple-empty-note">正在准备任务…</p>}
+                </div>
+              </section>
+
+              <section className="simple-card rise" style={{ animationDelay: "100ms" }}>
+                <div className="simple-card-head">
+                  <span className="simple-step">2</span>
+                  <div>
+                    <h3>选 AI</h3>
+                    <p>这里只放免费模型和标准答案，不会误花钱。</p>
+                  </div>
+                </div>
+                <div className="simple-targets">
+                  {simpleTargets.map((t) => {
+                    const selected = pickedTargets.has(t.name);
+                    return (
+                      <button key={t.name} type="button" className={`simple-option ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => toggle(pickedTargets, t.name, setPickedTargets)}>
+                        <span className="simple-option-main">
+                          <strong>{friendlyTargetName(t)}</strong>
+                          <span>{friendlyTargetDesc(t)}</span>
+                        </span>
+                        <span className="simple-check">{selected ? <CheckIcon /> : null}</span>
+                      </button>
+                    );
+                  })}
+                  {simpleTargets.length === 0 && <p className="simple-empty-note">正在准备可测的 AI…</p>}
+                </div>
+              </section>
+            </div>
+
+            <section className="simple-runbar rise" style={{ animationDelay: "140ms" }}>
+              <div>
+                <strong>{running ? "正在测试，请稍等…" : "准备好了"}</strong>
+                <p>{running ? "完成后，结果会自动出现在这里。" : simplePickedTargets.length ? `这次会测 ${simpleEstimate} 次。简单版固定测整包任务，不需要你设置参数。` : "请先在上面选一个 AI。"}</p>
+              </div>
+              {running ? (
+                <button type="button" className="simple-stop" onClick={() => void api.cancelRun()}>停止</button>
+              ) : (
+                <button type="button" className="simple-cta" disabled={!suite || simplePickedTargets.length === 0} onClick={() => void startSimpleRun()}>
+                  开始测试 <ArrowRight />
+                </button>
+              )}
+            </section>
+
+            {group ? (
+              <section className="rise" style={{ animationDelay: "180ms" }}>
+                <div className="simple-result-head">
+                  <div>
+                    <p className="mono-label">最新结果</p>
+                    <h2>{formatGroupDate(group.id)} · {friendlySuiteName(suites.find((s) => s.name === groupSuite(group.id)) ?? suite ?? { name: groupSuite(group.id), path: "", tasks: [] } as Suite)}</h2>
+                  </div>
+                  <button type="button" className="simple-link" onClick={() => setMode("pro")}>查看专业版详情</button>
+                </div>
+
+                <div className="simple-score">
+                  <div className="simple-score-number">{totalTrials ? `${Math.round(passRate * 100)}%` : "—"}</div>
+                  <div>
+                    <strong>{totalTrials ? `通过 ${totalPassed} / ${totalTrials} 次` : "还没有结果"}</strong>
+                    <p>{totalTrials ? (passRate === 1 ? "全部通过，很好。" : passRate >= 0.5 ? "大部分通过了。下面看看是哪一题还没做对。" : "这次还没通过。下面会告诉你每一题的结果。") : "等这次测试完成后，这里会显示结果。"}</p>
+                  </div>
+                </div>
+
+                {runs.length > 1 && (
+                  <div className="simple-history">
+                    <p className="mono-label">最近测试</p>
+                    <div className="simple-history-row">
+                      {runs.slice(0, 8).map((g) => {
+                        const rate = g.trials ? groupPassed(g) / g.trials : 0;
+                        return (
+                          <button key={g.id} type="button" className={`simple-history-card ${g.id === group.id ? "selected" : ""}`} aria-pressed={g.id === group.id} onClick={() => { setGroupId(g.id); setSimpleExpandedTask(null); }}>
+                            <strong>{formatGroupDate(g.id)}</strong>
+                            <span>{SUITE_COPY[groupSuite(g.id)]?.name ?? groupSuite(g.id)} · 通过 {Math.round(rate * 100)}%</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="simple-task-list">
+                  {simpleTaskGroups.map((g) => {
+                    const label = !g.total ? "正在读取" : g.passed === g.total ? "做对了" : g.passed === 0 ? "还没做对" : "有对有错";
+                    const tone = !g.total ? "pending" : g.passed === g.total ? "ok" : g.passed === 0 ? "fail" : "partial";
+                    const expanded = simpleExpandedTask === g.id;
+                    const fallbackTitle = suite?.tasks.find((t) => t.id === g.id)?.title;
+                    return (
+                      <article key={g.id} className="simple-task-card">
+                        <button type="button" className="simple-task-head" aria-expanded={expanded} onClick={() => setSimpleExpandedTask(expanded ? null : g.id)}>
+                          <span className={`simple-status ${tone}`}>{label}</span>
+                          <span className="simple-task-main">
+                            <strong>{friendlyTaskTitle(g.id, fallbackTitle)}</strong>
+                            <span>{g.total ? `通过 ${g.passed} / ${g.total} 次` : "正在读取这次结果…"}</span>
+                          </span>
+                          <span className="simple-task-toggle">{expanded ? "收起" : "看看"}</span>
+                        </button>
+                        {expanded && (
+                          <div className="simple-records">
+                            {g.records.map((rec) => {
+                              const target = targets.find((t) => t.name === rec.target);
+                              return (
+                                <div key={rec.name} className="simple-record">
+                                  <span className={`trial-status ${rec.reward >= 1 ? "pass" : "fail"}`} />
+                                  <span className="simple-record-main">
+                                    <strong>{target ? friendlyTargetName(target) : rec.target}</strong>
+                                    <span>{friendlyFailure(rec)}{rec.durationSec !== null ? ` · 用了 ${formatDuration(rec.durationSec)}` : ""}</span>
+                                  </span>
+                                  <button type="button" className="simple-link" onClick={() => { setTrialName(rec.name); setMode("pro"); }}>技术详情</button>
+                                </div>
+                              );
+                            })}
+                            {g.records.length === 0 && <p className="simple-empty-note">正在读取详情…</p>}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                  {simpleTaskGroups.length === 0 && <p className="simple-empty-note">这组还没有任务结果。</p>}
+                </div>
+              </section>
+            ) : (
+              <section className="simple-empty rise">
+                <h2>还没有结果</h2>
+                <p>选好任务和 AI，点“开始测试”。完成后，这里会用简单的说法告诉你哪题做对了、哪题还没做对。</p>
+              </section>
+            )}
+          </div>
+        </main>
+      ) : (
       <div className="workspace">
         <aside className="composer">
           <div className="composer-intro rise">
@@ -720,12 +969,15 @@ export default function App() {
           </div>
         </main>
       </div>
+      )}
 
-      <footer className="statusbar">
-        <span>{suite ? `${suite.name} · ${selectedTaskCount} tasks · ${pickedTargets.size} targets × ${nAttempts}` : "no suite"}</span>
-        <span title={doctor?.runsRoot ?? ""}>local evidence</span>
-        <span className="right">{runs.length} runs · {doctor?.engine ?? "engine probing"}</span>
-      </footer>
+      {mode === "pro" && (
+        <footer className="statusbar">
+          <span>{suite ? `${suite.name} · ${selectedTaskCount} tasks · ${pickedTargets.size} targets × ${nAttempts}` : "no suite"}</span>
+          <span title={doctor?.runsRoot ?? ""}>local evidence</span>
+          <span className="right">{runs.length} runs · {doctor?.engine ?? "engine probing"}</span>
+        </footer>
+      )}
     </div>
   );
 }

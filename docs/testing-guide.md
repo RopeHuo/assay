@@ -5,7 +5,7 @@
 ## 安装（1 分钟）
 
 1. 从 GitHub Release 下载 `assay-<版本>-arm64.dmg`：
-   https://github.com/RopeHuo/assay/releases （选最新版 v0.3.0+）
+   https://github.com/RopeHuo/assay/releases （选最新版 v0.3.1+）
 2. 打开 DMG，把 `assay.app` 拖进 Applications。
 3. **首次打开会提示"已损坏/无法验证开发者"**——这是因为包是 ad-hoc 签名、未做 Apple 公证（没有付费开发者证书），不是真损坏。任选其一解除隔离：
    - 在 Finder 里**右键点 assay.app → 打开 → 打开**；或
@@ -35,10 +35,12 @@ opencode run --model opencode/deepseek-v4.1-flash-free "Reply with exactly: OK" 
 
 ## 建议测试路径
 
-1. 选套件 `smoke`、只勾 `oracle`、sandbox=`local`，运行：日志能滚、结果显示全过。
-2. 再勾 `nop` 一起跑：nop 全判 0 是预期行为（证明判卷不是橡皮图章）。
-3. 点开任意 trial：能看到 diff、result 字段、轨迹、判卷输出。
-4. （可选）装好 OpenCode 后勾一个 `*-free` 目标跑 `core` 套件一题：真实模型参与，但走 free 档。
+打开默认是**简单版**（普通用户也能看懂）：
+
+1. 任务默认选“快速体验”，AI 默认选 DeepSeek（免费）；点“开始测试”，日志不用看，结果区会逐题显示“做对了 / 还没做对”。想完全零模型消耗，就改勾“标准答案”。
+2. 点任意一题的“看看”：只显示通俗结论和用了多久；点“技术详情”会切到专业版定位那条记录。
+3. 顶部切到**专业版**：能看任务筛选、全部模型目标、local/docker、重复次数、实时日志、模型矩阵，以及 diff / 轨迹 / 判卷输出 / 结构化 result。
+4. （可选）装好 OpenCode 后，简单版勾 DeepSeek/Hy/MiMo 免费模型跑“正式挑战”，或专业版跑单任务多尝试：真实模型参与，但走 free 档。
 
 ## 数据在哪、怎么反馈问题
 

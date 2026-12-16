@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "assay"
-version = "0.3.0"
+version = "0.3.1"
 description = "Evaluate any model under any agent harness, on the same tasks, with evidence."
 readme = "README.md"
 requires-python = ">=3.12"
