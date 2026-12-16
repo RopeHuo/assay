@@ -5,7 +5,7 @@
 ## 安装（1 分钟）
 
 1. 从 GitHub Release 下载 `assay-<版本>-arm64.dmg`：
-   https://github.com/RopeHuo/assay/releases （选最新版 v0.2.2+）
+   https://github.com/RopeHuo/assay/releases （选最新版 v0.3.0+）
 2. 打开 DMG，把 `assay.app` 拖进 Applications。
 3. **首次打开会提示"已损坏/无法验证开发者"**——这是因为包是 ad-hoc 签名、未做 Apple 公证（没有付费开发者证书），不是真损坏。任选其一解除隔离：
    - 在 Finder 里**右键点 assay.app → 打开 → 打开**；或

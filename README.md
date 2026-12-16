@@ -4,7 +4,7 @@
 
 assay 是一个评测运行框架：任务集 × agent（opencode、Claude Code、Codex……）× 模型构成矩阵，每一格跑若干次 trial，判卷只看最终工作区状态，全部证据落盘可复查。
 
-> 状态：v0.2.2（含桌面 GUI）。引擎自研，但任务格式、判卷契约、轨迹形状对齐 Harbor / ATIF（见 `docs/design.md`）。已用真 Harbor（0.28.0）对全部 7 道任务做 oracle/nop parity 对照，双引擎 reward 逐格一致（见 `docs/design.md` 第 5 节）；`uv run python scripts/harbor_parity.py` 可复现。首次模型矩阵实验（同 agent 换模型，DeepSeek vs Hy）见 `docs/results-model-matrix-2026-12-15.md`；Terminal-Bench 子集 free 模型试点见 `docs/results-terminal-bench-free-2026-12-15.md`。
+> 状态：v0.3.0（含桌面 GUI）。引擎自研，但任务格式、判卷契约、轨迹形状对齐 Harbor / ATIF（见 `docs/design.md`）。已用真 Harbor（0.28.0）对全部 7 道任务做 oracle/nop parity 对照，双引擎 reward 逐格一致（见 `docs/design.md` 第 5 节）；`uv run python scripts/harbor_parity.py` 可复现。首次模型矩阵实验（同 agent 换模型，DeepSeek vs Hy）见 `docs/results-model-matrix-2026-12-15.md`；Terminal-Bench 子集 free 模型试点见 `docs/results-terminal-bench-free-2026-12-15.md`。
 
 ## 为什么需要它
 

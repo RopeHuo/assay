@@ -187,13 +187,52 @@ function startRun(win: BrowserWindow, params: RunParams): { ok: boolean; error?:
   return { ok: true };
 }
 
+interface UsageInfo {
+  inputTokens: number;
+  outputTokens: number;
+  reasoningTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costUsd: number;
+  steps: number;
+  trials: number;
+}
+
+function mapUsage(raw: unknown): UsageInfo | null {
+  if (!raw || typeof raw !== "object") return null;
+  const u = raw as Record<string, unknown>;
+  const num = (key: string) => Number(u[key] ?? 0) || 0;
+  return {
+    inputTokens: num("input_tokens"),
+    outputTokens: num("output_tokens"),
+    reasoningTokens: num("reasoning_tokens"),
+    cacheReadTokens: num("cache_read_tokens"),
+    cacheWriteTokens: num("cache_write_tokens"),
+    costUsd: num("cost_usd"),
+    steps: num("steps"),
+    trials: num("trials"),
+  };
+}
+
 interface GroupInfo {
   id: string;
   dir: string;
   trials: number;
   failures: Record<string, number>;
   suspectTasks: string[];
-  cells: { target: string; agent: string; model: string; trials: number; passRate: number; meanReward: number; errors: number; byTask: Record<string, { trials: number; passed: number }> }[];
+  cells: { target: string; agent: string; model: string; trials: number; passRate: number; meanReward: number; errors: number; usage: UsageInfo | null; byTask: Record<string, { trials: number; passed: number }> }[];
+}
+
+interface TrialSummary {
+  name: string;
+  taskId: string;
+  target: string;
+  attempt: number;
+  status: string;
+  reward: number;
+  failureKind: string;
+  durationSec: number | null;
+  usage: UsageInfo | null;
 }
 
 async function listRuns(): Promise<GroupInfo[]> {
@@ -221,6 +260,7 @@ async function listRuns(): Promise<GroupInfo[]> {
         passRate: Number(c.pass_rate ?? 0),
         meanReward: Number(c.mean_reward ?? 0),
         errors: Number(c.errors ?? 0),
+        usage: mapUsage(c.usage),
         byTask: (c.by_task ?? {}) as GroupInfo["cells"][number]["byTask"],
       }));
       groups.push({ id, dir, trials: raw.trials, failures: raw.failures ?? {}, suspectTasks: raw.suspect_tasks ?? [], cells });
@@ -247,25 +287,53 @@ async function trialDetail(groupId: string, trialName: string) {
   return { result, diff, trajectory, verifier, stdout: stdout.slice(0, 200_000) };
 }
 
-async function listTrials(groupId: string): Promise<string[]> {
+async function listTrials(groupId: string): Promise<TrialSummary[]> {
   try {
     const dir = safeJoin(runsRoot(), groupId);
-    const trials: string[] = [];
+    const names: string[] = [];
     for (const entry of (await readdir(dir)).sort()) {
       if (entry.startsWith(".")) continue;
       const st = await stat(path.join(dir, entry)).catch(() => null);
-      if (st?.isDirectory() && existsSync(path.join(dir, entry, "result.json"))) trials.push(entry);
+      if (st?.isDirectory() && existsSync(path.join(dir, entry, "result.json"))) names.push(entry);
     }
-    return trials;
+    return Promise.all(names.map(async (name) => {
+      const fallbackTask = name.split("__")[0] ?? name;
+      const fallbackTarget = (name.split("__")[1] ?? "").replace(/#\d+$/, "");
+      const attemptMatch = name.match(/#(\d+)$/);
+      const summary: TrialSummary = {
+        name,
+        taskId: fallbackTask,
+        target: fallbackTarget,
+        attempt: attemptMatch ? Number(attemptMatch[1]) : 1,
+        status: "unknown",
+        reward: 0,
+        failureKind: "",
+        durationSec: null,
+        usage: null,
+      };
+      try {
+        const result = JSON.parse(await readFile(path.join(dir, name, "result.json"), "utf8")) as Record<string, unknown>;
+        summary.taskId = String(result.task_id ?? summary.taskId);
+        summary.target = String(result.target ?? summary.target);
+        summary.attempt = Number(result.attempt ?? summary.attempt) || summary.attempt;
+        summary.status = String(result.status ?? summary.status);
+        summary.reward = Number(result.reward ?? 0) || 0;
+        summary.failureKind = String(result.failure_kind ?? "");
+        const duration = Number(result.agent_duration_sec ?? Number.NaN);
+        summary.durationSec = Number.isFinite(duration) ? duration : null;
+        summary.usage = mapUsage(result.usage);
+      } catch { /* keep name-parsed summary */ }
+      return summary;
+    }));
   } catch { return []; }
 }
 
 function createWindow(): void {
   const win = new BrowserWindow({
-    width: 1320,
-    height: 860,
-    minWidth: 980,
-    minHeight: 640,
+    width: 1440,
+    height: 900,
+    minWidth: 1120,
+    minHeight: 700,
     title: "assay",
     backgroundColor: "#F3EFE6",
     titleBarStyle: "hiddenInset",

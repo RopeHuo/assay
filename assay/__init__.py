@@ -5,4 +5,4 @@ trajectory shape follow Harbor / ATIF (see docs/design.md); the second
 phase runs the same tasks through real Harbor for parity checks.
 """
 
-__version__ = "0.2.2"
+__version__ = "0.3.0"
