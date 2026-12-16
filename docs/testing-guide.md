@@ -1,0 +1,53 @@
+# 在其他 Mac 上测试 assay GUI
+
+适用：**Apple Silicon（M 系列芯片）macOS**。Intel Mac 不能运行本包（arm64-only）。
+
+## 安装（1 分钟）
+
+1. 从 GitHub Release 下载 `assay-<版本>-arm64.dmg`：
+   https://github.com/RopeHuo/assay/releases （选最新版 v0.2.2+）
+2. 打开 DMG，把 `assay.app` 拖进 Applications。
+3. **首次打开会提示"已损坏/无法验证开发者"**——这是因为包是 ad-hoc 签名、未做 Apple 公证（没有付费开发者证书），不是真损坏。任选其一解除隔离：
+   - 在 Finder 里**右键点 assay.app → 打开 → 打开**；或
+   - 终端执行：`xattr -dr com.apple.quarantine /Applications/assay.app` 后正常双击。
+
+之后正常双击启动即可。
+
+## 开箱就能用 vs 需要自备
+
+| 功能 | 需要什么 |
+| --- | --- |
+| 界面浏览、历史、矩阵、证据查看 | 无（引擎已随包，免装 Python/uv） |
+| `oracle` / `nop` 两个内置目标 | 无（不调用任何模型，零成本看完整流程） |
+| `*-free` 模型目标（deepseek/hy/mimo free） | 本机装 OpenCode 并登录（见下），free 档不消耗付费订阅 |
+| `opencode-go/*` 付费模型目标 | OpenCode 登录且订阅额度足够，**测试时不要误点，会烧流量** |
+| docker 沙箱 | 本机 Docker 引擎在运行（Docker Desktop 或 Colima）；不用 docker 档时本项可无视，local 档照常跑 |
+
+装 OpenCode（供模型目标使用）：
+
+```bash
+curl -fsSL https://opencode.ai/v2/install | bash -s -- --version 2.5.1
+opencode auth login   # 按提示完成登录（free 模型走 opencode 官方 provider）
+opencode run --model opencode/deepseek-v4.1-flash-free "Reply with exactly: OK"  # 验证能通
+```
+
+界面顶部状态灯：ENGINE 版本、DOCKER、OPENCODE 三个灯——前两个是随包/可选，OPENCODE 灯亮说明命令行认得 `opencode`。
+
+## 建议测试路径
+
+1. 选套件 `smoke`、只勾 `oracle`、sandbox=`local`，运行：日志能滚、结果显示全过。
+2. 再勾 `nop` 一起跑：nop 全判 0 是预期行为（证明判卷不是橡皮图章）。
+3. 点开任意 trial：能看到 diff、result 字段、轨迹、判卷输出。
+4. （可选）装好 OpenCode 后勾一个 `*-free` 目标跑 `core` 套件一题：真实模型参与，但走 free 档。
+
+## 数据在哪、怎么反馈问题
+
+- GUI 的运行记录在：`~/Library/Application Support/assay-desktop/runs/`（每组一个目录，含 summary、每 trial 的 result.json/diff/轨迹/判卷输出），和命令行版的仓库 `runs/` 互不干扰。
+- 反馈时请带上：①顶部三个状态灯是什么状态 ②出问题那组的组名 ③该组目录打包（或至少 `summary.json` + 失败 trial 的 `result.json`、`verifier-stdout.txt`）。组名在 GUI 历史列表里能看到。
+
+## 已知限制
+
+- 仅 Apple Silicon；Windows/Linux/Intel 未构建。
+- 未公证签名，目标机首次打开要走上面的解除隔离步骤。
+- claude-code / codex 两个目标在本机未装对应 CLI 时会显示 agent_missing（预期行为，不影响其他目标）。
+- GUI 里 `opencode-go/*` 目标是付费模型，测试请优先用 `*-free` 目标或 oracle/nop。

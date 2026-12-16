@@ -4,7 +4,7 @@
 
 assay 是一个评测运行框架：任务集 × agent（opencode、Claude Code、Codex……）× 模型构成矩阵，每一格跑若干次 trial，判卷只看最终工作区状态，全部证据落盘可复查。
 
-> 状态：v0.2.1（含桌面 GUI）。引擎自研，但任务格式、判卷契约、轨迹形状对齐 Harbor / ATIF（见 `docs/design.md`）。已用真 Harbor（0.28.0）对全部 7 道任务做 oracle/nop parity 对照，双引擎 reward 逐格一致（见 `docs/design.md` 第 5 节）；`uv run python scripts/harbor_parity.py` 可复现。首次模型矩阵实验（同 agent 换模型，DeepSeek vs Hy）见 `docs/results-model-matrix-2026-12-15.md`；Terminal-Bench 子集 free 模型试点见 `docs/results-terminal-bench-free-2026-12-15.md`。
+> 状态：v0.2.2（含桌面 GUI）。引擎自研，但任务格式、判卷契约、轨迹形状对齐 Harbor / ATIF（见 `docs/design.md`）。已用真 Harbor（0.28.0）对全部 7 道任务做 oracle/nop parity 对照，双引擎 reward 逐格一致（见 `docs/design.md` 第 5 节）；`uv run python scripts/harbor_parity.py` 可复现。首次模型矩阵实验（同 agent 换模型，DeepSeek vs Hy）见 `docs/results-model-matrix-2026-12-15.md`；Terminal-Bench 子集 free 模型试点见 `docs/results-terminal-bench-free-2026-12-15.md`。
 
 ## 为什么需要它
 
@@ -31,7 +31,7 @@ uv run assay run --suite suites/smoke --targets targets.example.json --n-attempt
 
 ## 桌面版（GUI）
 
-macOS Apple Silicon：从 [Releases](https://github.com/RopeHuo/assay/releases) 下载 DMG（或 zip）拖入 Applications。包内含冻结的 assay 引擎二进制（PyInstaller），无需预装 Python/uv；仅 docker 沙箱需要本机 Docker 引擎在运行（界面顶部状态灯会提示）。应用为 ad-hoc 签名未公证，首次打开请右键 → 打开。
+macOS Apple Silicon：从 [Releases](https://github.com/RopeHuo/assay/releases) 下载 DMG（或 zip）拖入 Applications。包内含冻结的 assay 引擎二进制（PyInstaller），无需预装 Python/uv；仅 docker 沙箱需要本机 Docker 引擎在运行（界面顶部状态灯会提示）。应用为 ad-hoc 签名未公证，首次打开请右键 → 打开（其他电脑上的完整安装与测试说明见 `docs/testing-guide.md`）。真实模型目标优先用名字带 `-free` 的，不消耗付费订阅额度。
 
 GUI 与 CLI 共用同一引擎：左侧选套件/任务/目标发起评测并看实时日志，右侧看历史、矩阵总览与每次 trial 的证据（diff / 轨迹 / 判卷输出）。GUI 的 runs 存放在应用 userData 目录，与仓库 `runs/` 互不干扰。
 
