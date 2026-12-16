@@ -167,10 +167,42 @@ function startRun(win: BrowserWindow, params: RunParams): { ok: boolean; error?:
   const child = spawnEngine(args);
   activeRun = child;
   let buffered = "";
+  let stdoutPending = "";
+  const forwardStdoutLine = (line: string) => {
+    if (line.startsWith("ASSAY_PROGRESS ")) {
+      try {
+        const p = JSON.parse(line.slice("ASSAY_PROGRESS ".length)) as Record<string, unknown>;
+        win.webContents.send("run:progress", {
+          event: String(p.event ?? "completed"),
+          done: Number(p.done ?? 0) || 0,
+          total: Number(p.total ?? 0) || 0,
+          started: Number(p.started ?? 0) || 0,
+          taskId: String(p.task_id ?? ""),
+          target: String(p.target ?? ""),
+          attempt: Number(p.attempt ?? 1) || 1,
+          status: typeof p.status === "string" ? p.status : undefined,
+          reward: typeof p.reward === "number" ? p.reward : undefined,
+          failureKind: typeof p.failure_kind === "string" ? p.failure_kind : undefined,
+          durationSec: typeof p.duration_sec === "number" ? p.duration_sec : null,
+        });
+      } catch {
+        win.webContents.send("run:log", `${line}\n`);
+      }
+      return;
+    }
+    win.webContents.send("run:log", `${line}\n`);
+  };
   const lines = (chunk: Buffer, stream: "stdout" | "stderr") => {
     const text = chunk.toString();
-    if (stream === "stdout") buffered += text;
-    win.webContents.send("run:log", text);
+    if (stream === "stderr") {
+      win.webContents.send("run:log", text);
+      return;
+    }
+    buffered += text;
+    stdoutPending += text;
+    const parts = stdoutPending.split("\n");
+    stdoutPending = parts.pop() ?? "";
+    for (const line of parts) forwardStdoutLine(line);
   };
   child.stdout?.on("data", (d: Buffer) => lines(d, "stdout"));
   child.stderr?.on("data", (d: Buffer) => lines(d, "stderr"));
@@ -180,6 +212,7 @@ function startRun(win: BrowserWindow, params: RunParams): { ok: boolean; error?:
     win.webContents.send("run:done", { code: -1, groupDir: null });
   });
   child.on("close", (code) => {
+    if (stdoutPending) forwardStdoutLine(stdoutPending);
     activeRun = null;
     const group = buffered.match(/^group:\s*(.+)$/m)?.[1]?.trim() ?? null;
     win.webContents.send("run:done", { code, groupDir: group });

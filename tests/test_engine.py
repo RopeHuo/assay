@@ -21,7 +21,7 @@ from assay.agents import render_command  # noqa: E402
 from assay.models import Target  # noqa: E402
 from assay.parity import compare_rewards, harbor_rewards  # noqa: E402
 from assay.report import summarize, write_report  # noqa: E402
-from assay.runner import docker_exec_args, docker_run_args, parse_agent_usage, run_trial  # noqa: E402
+from assay.runner import docker_exec_args, docker_run_args, parse_agent_usage, run_matrix, run_trial  # noqa: E402
 from assay.tasks import discover_suite  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -80,6 +80,24 @@ class TestTrials(unittest.TestCase):
                          "stdout.txt", "verifier-stdout.txt", "reward.txt"):
                 self.assertTrue((trial / name).is_file(), name)
             self.assertIn("src/calc.py", result["changed_files"])
+
+    def test_run_matrix_emits_started_and_completed_progress(self):
+        events = []
+        with tempfile.TemporaryDirectory() as tmp:
+            group = run_matrix(
+                [self.tasks["fix-off-by-one"]],
+                [Target(name="oracle", agent="oracle"), Target(name="nop", agent="nop")],
+                suite_name="smoke", runs_root=Path(tmp), jobs=1,
+                on_progress=events.append,
+            )
+            self.assertTrue((group / "manifest.json").is_file())
+        started = [e for e in events if e["event"] == "started"]
+        completed = [e for e in events if e["event"] == "completed"]
+        self.assertEqual(len(started), 2)
+        self.assertEqual([e["done"] for e in completed], [1, 2])
+        self.assertTrue(all(e["total"] == 2 for e in events))
+        self.assertEqual({e["target"] for e in completed}, {"oracle", "nop"})
+        self.assertEqual(sorted(e["reward"] for e in completed), [0.0, 1.0])
 
     def test_missing_binary_is_error_not_failure(self):
         with tempfile.TemporaryDirectory() as tmp:

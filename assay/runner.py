@@ -38,6 +38,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -447,20 +448,54 @@ def _finish_verify(task, trial_dir, result, run, v_run, reward_file) -> None:
     result["status"] = "completed"
 
 
+def _emit_progress(on_progress, payload: dict) -> None:
+    if on_progress is None:
+        return
+    try:
+        on_progress(payload)
+    except Exception:
+        pass  # progress reporting must never break a trial
+
+
 def run_matrix(tasks: list, targets: list, *, suite_name: str, runs_root: Path,
-               n_attempts: int = 1, jobs: int = 1, group_name: str | None = None) -> Path:
+               n_attempts: int = 1, jobs: int = 1, group_name: str | None = None,
+               on_progress=None) -> Path:
     group_dir = runs_root.resolve() / (group_name or _now_group(suite_name))
     group_dir.mkdir(parents=True, exist_ok=True)
     jobs_list = [
         (task, target, attempt)
         for task in tasks for target in targets for attempt in range(1, n_attempts + 1)
     ]
+    total = len(jobs_list)
+    lock = threading.Lock()
+    counter = {"started": 0, "done": 0}
 
     def _one(job):
         task, target, attempt = job
         label = f"{task.task_id}__{target.name}".replace("/", "-")
         suffix = f"#{attempt}" if n_attempts > 1 else ""
-        return run_trial(task, target, group_dir / f"{label}{suffix}", attempt)
+        with lock:
+            counter["started"] += 1
+            started_no = counter["started"]
+            done_no = counter["done"]
+        _emit_progress(on_progress, {
+            "event": "started", "started": started_no, "done": done_no,
+            "total": total, "task_id": task.task_id, "target": target.name,
+            "attempt": attempt,
+        })
+        result = run_trial(task, target, group_dir / f"{label}{suffix}", attempt)
+        with lock:
+            counter["done"] += 1
+            done_no = counter["done"]
+            started_no = counter["started"]
+        _emit_progress(on_progress, {
+            "event": "completed", "started": started_no, "done": done_no,
+            "total": total, "task_id": task.task_id, "target": target.name,
+            "attempt": attempt, "status": result.get("status"),
+            "reward": result.get("reward"), "failure_kind": result.get("failure_kind"),
+            "duration_sec": result.get("agent_duration_sec"),
+        })
+        return result
 
     if jobs > 1 and len(jobs_list) > 1:
         with ThreadPoolExecutor(max_workers=jobs) as pool:

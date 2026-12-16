@@ -47,6 +47,19 @@ export interface TrialSummary {
   durationSec: number | null;
   usage: UsageInfo | null;
 }
+export interface RunProgress {
+  event: string;
+  done: number;
+  total: number;
+  started: number;
+  taskId: string;
+  target: string;
+  attempt: number;
+  status?: string;
+  reward?: number;
+  failureKind?: string;
+  durationSec?: number | null;
+}
 export interface TrialDetail {
   result: Record<string, unknown>;
   diff: string;
@@ -68,6 +81,11 @@ const api = {
     const handler = (_e: unknown, text: string) => cb(text);
     ipcRenderer.on("run:log", handler);
     return () => ipcRenderer.removeListener("run:log", handler);
+  },
+  onProgress: (cb: (progress: RunProgress) => void) => {
+    const handler = (_e: unknown, progress: RunProgress) => cb(progress);
+    ipcRenderer.on("run:progress", handler);
+    return () => ipcRenderer.removeListener("run:progress", handler);
   },
   onDone: (cb: (info: { code: number; groupDir: string | null }) => void) => {
     const handler = (_e: unknown, info: { code: number; groupDir: string | null }) => cb(info);

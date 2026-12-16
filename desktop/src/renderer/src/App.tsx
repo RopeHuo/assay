@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Doctor, GroupInfo, Suite, TargetInfo, TrialDetail, TrialSummary, UsageInfo } from "../../preload/index";
+import type { Doctor, GroupInfo, RunProgress, Suite, TargetInfo, TrialDetail, TrialSummary, UsageInfo } from "../../preload/index";
 
 const api = window.assayApi;
 
@@ -86,6 +86,20 @@ function friendlyTargetDesc(t: TargetInfo): string {
   if (t.agent === "nop") return "故意空着，用来确认判卷没有放水。";
   if (isFreeTarget(t)) return "免费模型，适合体验和测试。";
   return "需要你的 OpenCode 订阅额度。";
+}
+interface ProgressState {
+  done: number;
+  total: number;
+  active: RunProgress[];
+  last: RunProgress | null;
+  startedAt: number;
+}
+function progressKey(p: RunProgress): string {
+  return `${p.taskId}__${p.target}#${p.attempt}`;
+}
+function formatElapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 function friendlyFailure(t: TrialSummary): string {
   if (t.reward >= 1) return "做对了";
@@ -211,6 +225,8 @@ export default function App() {
   const [nAttempts, setNAttempts] = useState(1);
   const [jobs, setJobs] = useState(2);
   const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState<ProgressState | null>(null);
+  const [now, setNow] = useState(Date.now());
   const [log, setLog] = useState("");
   const logRef = useRef<HTMLPreElement>(null);
 
@@ -256,17 +272,37 @@ export default function App() {
     });
     void refreshRuns();
     const offLog = api.onLog((text) => setLog((cur) => (cur + text).slice(-120_000)));
+    const offProgress = api.onProgress((p) => {
+      setProgress((prev) => {
+        const active = new Map((prev?.active ?? []).map((x) => [progressKey(x), x]));
+        if (p.event === "started") active.set(progressKey(p), p);
+        else active.delete(progressKey(p));
+        return {
+          done: p.done,
+          total: p.total,
+          active: [...active.values()],
+          last: p.event === "completed" ? p : prev?.last ?? null,
+          startedAt: prev?.startedAt ?? Date.now(),
+        };
+      });
+    });
     const offDone = api.onDone((info) => {
       setRunning(false);
       if (info.groupDir) void refreshRuns(info.groupDir.split("/").pop() ?? undefined);
       else void refreshRuns();
     });
-    return () => { offLog(); offDone(); };
+    return () => { offLog(); offProgress(); offDone(); };
   }, [refreshRuns]);
 
   useEffect(() => { localStorage.setItem("assay-ui-mode", mode); }, [mode]);
 
   useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [log]);
+
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, [running]);
 
   useEffect(() => {
     setTrialQuery("");
@@ -330,6 +366,21 @@ export default function App() {
     };
   });
 
+  const progressElapsed = progress ? formatElapsed(now - progress.startedAt) : "0:00";
+  const progressPct = progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
+  const progressLabel = (p: RunProgress) => {
+    const t = targets.find((x) => x.name === p.target);
+    return `${friendlyTaskTitle(p.taskId)} · ${t ? friendlyTargetName(t) : p.target}`;
+  };
+  const activeProgressText = progress?.active.length
+    ? progress.active.length > 1
+      ? `正在同时测 ${progress.active.length} 项：${progressLabel(progress.active[progress.active.length - 1])} 等`
+      : `正在测：${progressLabel(progress.active[0])}`
+    : "正在准备…";
+  const lastProgressText = progress?.last
+    ? `刚完成：${progressLabel(progress.last)}（${(progress.last.reward ?? 0) >= 1 ? "做对了" : "还没做对"}）`
+    : "";
+
   const toggle = (set: Set<string>, value: string, apply: (s: Set<string>) => void) => {
     const next = new Set(set);
     if (next.has(value)) next.delete(value); else next.add(value);
@@ -339,6 +390,8 @@ export default function App() {
   async function startRun(overrides?: { targets?: string[]; sandbox?: string; nAttempts?: number; jobs?: number; tasks?: string[] }) {
     if (!suite || running) return;
     setLog("");
+    setProgress(null);
+    setNow(Date.now());
     setRunning(true);
     const res = await api.startRun({
       suitePath: suite.path,
@@ -488,9 +541,16 @@ export default function App() {
             </div>
 
             <section className="simple-runbar rise" style={{ animationDelay: "140ms" }}>
-              <div>
-                <strong>{running ? "正在测试，请稍等…" : "准备好了"}</strong>
-                <p>{running ? "完成后，结果会自动出现在这里。" : simplePickedTargets.length ? `这次会测 ${simpleEstimate} 次。简单版固定测整包任务，不需要你设置参数。` : "请先在上面选一个 AI。"}</p>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <strong>{running ? "正在测试…" : "准备好了"}</strong>
+                {running && progress ? (
+                  <>
+                    <p>已完成 {progress.done} / {progress.total} · 已运行 {progressElapsed}{lastProgressText ? <><br />{lastProgressText}</> : null}<br />{activeProgressText}</p>
+                    <div className="simple-progress"><span className="progress-track"><span className="progress-fill" style={{ display: "block", width: `${progressPct}%` }} /></span></div>
+                  </>
+                ) : (
+                  <p>{running ? "正在准备第一项…" : simplePickedTargets.length ? `这次会测 ${simpleEstimate} 次。简单版固定测整包任务，不需要你设置参数。` : "请先在上面选一个 AI。"}</p>
+                )}
               </div>
               {running ? (
                 <button type="button" className="simple-stop" onClick={() => void api.cancelRun()}>停止</button>
@@ -725,6 +785,16 @@ export default function App() {
             </button>
             {running && (
               <button type="button" className="stop-button" onClick={() => void api.cancelRun()}>Stop run</button>
+            )}
+            {running && progress && (
+              <div className="run-progress">
+                <div className="run-progress-head">
+                  <span>{progress.done}/{progress.total} trials</span>
+                  <span>elapsed {progressElapsed}</span>
+                </div>
+                <span className="progress-track"><span className="progress-fill" style={{ display: "block", width: `${progressPct}%` }} /></span>
+                <p>{activeProgressText}{lastProgressText ? <><br />{lastProgressText}</> : null}</p>
+              </div>
             )}
           </section>
 

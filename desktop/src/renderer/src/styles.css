@@ -795,6 +795,15 @@ button:disabled { cursor: not-allowed; }
 ::-webkit-scrollbar-track { background: transparent; }
 .composer ::-webkit-scrollbar-thumb { background: rgba(244, 238, 228, 0.28); }
 
+.simple-progress { width: min(430px, 100%); margin-top: 12px; }
+.simple-progress .progress-track { height: 6px; background: rgba(244, 238, 228, 0.22); }
+.simple-progress .progress-fill { background: var(--c-accent); }
+.run-progress { border: 1px solid var(--rail-line); background: var(--rail-panel); padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; }
+.run-progress-head { display: flex; justify-content: space-between; font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--rail-fg); }
+.run-progress .progress-track { height: 5px; background: rgba(244, 238, 228, 0.18); }
+.run-progress .progress-fill { background: var(--c-accent); }
+.run-progress p { margin: 0; color: var(--rail-muted); font-size: 11.5px; line-height: 1.55; word-break: break-all; }
+
 @media (max-width: 1280px) {
   .workspace { grid-template-columns: 348px minmax(0, 1fr); }
   .evidence-grid { grid-template-columns: 1fr; }

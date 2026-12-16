@@ -59,6 +59,22 @@ def _probe_agent(agent: str) -> str:
     return f"{binary}: {path}" if path else f"{binary}: NOT FOUND on PATH"
 
 
+def _print_progress(payload: dict) -> None:
+    """Emit structured progress for GUI consumers plus a human line."""
+    print("ASSAY_PROGRESS " + json.dumps(payload, ensure_ascii=False), flush=True)
+    if payload.get("event") != "completed":
+        return
+    reward = payload.get("reward")
+    mark = "OK" if isinstance(reward, (int, float)) and reward >= 1 else "FAIL"
+    duration = payload.get("duration_sec")
+    suffix = f" · {duration:.1f}s" if isinstance(duration, (int, float)) else ""
+    failure = payload.get("failure_kind")
+    if failure:
+        suffix += f" · {failure}"
+    print(f"[{payload.get('done')}/{payload.get('total')}] {mark} "
+          f"{payload.get('task_id')} · {payload.get('target')}{suffix}", flush=True)
+
+
 def cmd_list(args) -> int:
     tasks = _select_tasks(Path(args.suite), [])
     print(f"suite {args.suite}")
@@ -110,7 +126,7 @@ def cmd_run(args) -> int:
             t.sandbox = args.sandbox
     group = run_matrix(tasks, targets, suite_name=Path(args.suite).name,
                        runs_root=Path(args.runs), n_attempts=args.n_attempts,
-                       jobs=args.jobs)
+                       jobs=args.jobs, on_progress=_print_progress)
     summary = write_report(group)
     for cell in summary["cells"]:
         print(f"{cell['target']:<28} pass {cell['pass_rate']:.0%}  "
