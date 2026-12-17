@@ -97,12 +97,6 @@ function isSimpleModelTarget(t: TargetInfo): boolean {
   if (t.agent === "opencode") return isFreeTarget(t);
   return true;
 }
-function friendlyTargetDesc(t: TargetInfo): string {
-  if (t.agent === "oracle") return "不用 AI，用题目自带答案检查流程。";
-  if (t.agent === "nop") return "故意空着，用来确认判卷没有放水。";
-  if (isFreeTarget(t)) return "免费模型，适合体验和测试。";
-  return "需要你的 OpenCode 订阅额度。";
-}
 interface ProgressState {
   done: number;
   total: number;
@@ -561,7 +555,6 @@ export default function App() {
         <BrandMark />
         <span>
           <span className="brand-name">assay</span>
-          <span className="brand-sub" style={{ display: "block", textTransform: mode === "simple" ? "none" : undefined, letterSpacing: mode === "simple" ? "0.02em" : undefined }}>{mode === "simple" ? "看懂 AI 做得怎么样" : "Any model × any harness"}</span>
         </span>
         <span className="mode-switch" role="group" aria-label="界面模式">
           <button type="button" className={mode === "simple" ? "selected" : ""} aria-pressed={mode === "simple"} onClick={() => setMode("simple")}>简单版</button>
@@ -610,19 +603,14 @@ export default function App() {
         <main className="simple-main">
           <div className="simple-inner">
             <section className="simple-hero rise">
-              <p className="mono-label">简单版</p>
-              <h1>不用懂代码，<br />也能看懂 AI 做得怎么样</h1>
-              <p>先选任务，再选工具和模型。选好后会同时开测；选多个时，下面会直接对比谁做对了、谁还没做对。专业细节都在“专业版”里。</p>
+              <h1>开始一次测评</h1>
+              <p>选好任务和模型，点开始。</p>
             </section>
 
             <div className="simple-steps">
               <section className="simple-card rise" style={{ animationDelay: "50ms" }}>
                 <div className="simple-card-head">
-                  <span className="simple-step">1</span>
-                  <div>
-                    <h3>选任务</h3>
-                    <p>先用“快速体验”看看流程，再试“正式挑战”。</p>
-                  </div>
+                  <h3>任务</h3>
                 </div>
                 <div className="simple-options">
                   {simpleSuites.map((s) => {
@@ -643,13 +631,9 @@ export default function App() {
 
               <section className="simple-card rise" style={{ animationDelay: "100ms" }}>
                 <div className="simple-card-head">
-                  <span className="simple-step">2</span>
-                  <div>
-                    <h3>选工具和模型</h3>
-                    <p>工具负责动手，模型负责思考。先选工具，再选它的模型；可以多选，会同时开测。</p>
-                  </div>
+                  <h3>工具与模型</h3>
                 </div>
-                <p className="simple-sub-label">先选工具（可多选）</p>
+                <p className="simple-sub-label">工具（可多选）</p>
                 <div className="simple-agents">
                   {simpleAgents.map((agent) => {
                     const available = agentAvailable(agent);
@@ -666,7 +650,6 @@ export default function App() {
                       >
                         <span className="simple-option-main">
                           <strong>{friendlyAgentName(agent)}</strong>
-                          <span>{AGENT_COPY[agent]?.desc ?? "执行任务的工具"}</span>
                         </span>
                         <span className={`simple-agent-state ${available ? "ok" : ""}`}>{doctor ? (available ? "已连接" : "未连接") : "确认中"}</span>
                       </button>
@@ -675,7 +658,7 @@ export default function App() {
                   {simpleAgents.length === 0 && <p className="simple-empty-note">正在准备可用的工具…</p>}
                 </div>
 
-                <p className="simple-sub-label">再选模型（可多选）</p>
+                <p className="simple-sub-label">模型（可多选）</p>
                 {[...pickedAgents].sort((a, b) => simpleAgents.indexOf(a) - simpleAgents.indexOf(b)).map((agent) => {
                   const available = agentAvailable(agent);
                   const models = simpleModelsForAgent(agent);
@@ -689,7 +672,6 @@ export default function App() {
                             <button key={t.name} type="button" className={`simple-option ${selected ? "selected" : ""}`} aria-pressed={selected} disabled={!available} onClick={() => toggle(pickedTargets, t.name, setPickedTargets)}>
                               <span className="simple-option-main">
                                 <strong>{friendlyTargetName(t)}</strong>
-                                <span>{friendlyTargetDesc(t)}</span>
                               </span>
                               <span className="simple-check">{selected ? <CheckIcon /> : null}</span>
                             </button>
@@ -709,7 +691,6 @@ export default function App() {
                     <button type="button" className={`simple-option ${pickedTargets.has(oracleTarget.name) ? "selected" : ""}`} aria-pressed={pickedTargets.has(oracleTarget.name)} onClick={() => toggle(pickedTargets, oracleTarget.name, setPickedTargets)}>
                       <span className="simple-option-main">
                         <strong>标准答案（不用 AI）</strong>
-                        <span>用题目自带答案跑一遍，确认流程和判卷正常。</span>
                       </span>
                       <span className="simple-check">{pickedTargets.has(oracleTarget.name) ? <CheckIcon /> : null}</span>
                     </button>
@@ -727,7 +708,7 @@ export default function App() {
                     <div className="simple-progress"><span className="progress-track"><span className="progress-fill" style={{ display: "block", width: `${progressPct}%` }} /></span></div>
                   </>
                 ) : (
-                  <p>{running ? "正在准备第一项…" : simplePickedTargets.length ? `这次会同时测 ${simplePickedTargets.length} 个组合、共 ${simpleEstimate} 次。简单版固定测整包任务，不需要你设置参数。` : "请先选工具，再选至少一个模型。"}</p>
+                  <p>{running ? "正在准备第一项…" : simplePickedTargets.length ? `同时测 ${simplePickedTargets.length} 个组合，共 ${simpleEstimate} 次` : "请先选工具，再选至少一个模型。"}</p>
                 )}
               </div>
               {running ? (
@@ -853,7 +834,7 @@ export default function App() {
             ) : (
               <section className="simple-empty rise">
                 <h2>还没有结果</h2>
-                <p>选好任务、工具和模型，点“开始测试”。完成后，这里会用简单的说法告诉你每题做对了还是没做对；选多个时会直接对比差别。</p>
+                <p>选好任务和模型，点开始测试。完成后逐题显示结果。</p>
               </section>
             )}
           </div>
@@ -862,9 +843,7 @@ export default function App() {
       <div className="workspace">
         <aside className="composer">
           <div className="composer-intro rise">
-            <p className="mono-label" style={{ color: "#ff8a68" }}>New evaluation</p>
-            <h1>把一次评测<br />做成可复查的证据</h1>
-            <p>同一批任务跑不同模型与智能体；每次尝试的输出、差异、轨迹和判卷结果都会完整落盘。</p>
+            <h1>新建评测</h1>
           </div>
 
           <section className="composer-section rise" style={{ animationDelay: "40ms" }}>
@@ -929,7 +908,7 @@ export default function App() {
             <SectionHead index="03" title="模型与智能体" note={`${pickedTargets.size} selected`} />
             {freeTargets.length > 0 && (
               <>
-                <p className="target-group-label">Free models · 免费模型</p>
+                <p className="target-group-label">免费模型</p>
                 <div className="check-list">
                   {freeTargets.map((t) => (
                     <TargetRow key={t.name} target={t} selected={pickedTargets.has(t.name)} onToggle={() => toggle(pickedTargets, t.name, setPickedTargets)} />
@@ -939,7 +918,7 @@ export default function App() {
             )}
             {modelTargets.length > 0 && (
               <>
-                <p className="target-group-label">Model targets · 其他模型</p>
+                <p className="target-group-label">其他模型</p>
                 <div className="check-list">
                   {modelTargets.map((t) => (
                     <TargetRow key={t.name} target={t} selected={pickedTargets.has(t.name)} onToggle={() => toggle(pickedTargets, t.name, setPickedTargets)} />
@@ -1027,11 +1006,7 @@ export default function App() {
         <main className="main-scroll">
           <div className="main-inner">
             <div className="page-head rise">
-              <div>
-                <p className="mono-label">Evidence overview</p>
-                <h2>结果总览</h2>
-                <p>同一批任务在不同模型与智能体上的最终状态。判卷只看最终工作区，过程异常也会照常判卷。</p>
-              </div>
+              <h2>结果总览</h2>
               {group && <span className="group-id" title={group.dir}>{group.id}</span>}
             </div>
 
@@ -1039,23 +1014,23 @@ export default function App() {
               <>
                 <section className="kpi-grid rise" style={{ animationDelay: "60ms" }} aria-label="运行概况">
                   <div className="kpi-card accent-top">
-                    <span className="mono-label">Pass rate · 通过率</span>
+                    <span className="mono-label">通过率</span>
                     <span className="kpi-value">{totalTrials ? `${Math.round(passRate * 100)}%` : "—"}</span>
                     <span className="kpi-sub">{totalPassed} / {totalTrials} 个 trial 通过</span>
                     <span className="progress-track"><span className={`progress-fill ${passClass(passRate)}`} style={{ display: "block", width: `${Math.round(passRate * 100)}%` }} /></span>
                   </div>
                   <div className="kpi-card">
-                    <span className="mono-label">Trials · 总次数</span>
+                    <span className="mono-label">总次数</span>
                     <span className="kpi-value">{int.format(totalTrials)}</span>
                     <span className="kpi-sub">{group.cells.length} 个目标 · {taskIds.length} 个任务</span>
                   </div>
                   <div className="kpi-card">
-                    <span className="mono-label">Tokens · 非缓存</span>
+                    <span className="mono-label">Tokens</span>
                     <span className="kpi-value">{tokenUsage ? formatTokens(tokenUsage) : "—"}</span>
                     <span className="kpi-sub">{tokenUsage ? `${int.format(tokenUsage.steps)} steps · ${tokenUsage.trials} 个已计价 trial` : "当前 harness 未上报 usage"}</span>
                   </div>
                   <div className="kpi-card">
-                    <span className="mono-label">Failures · 失败/错误</span>
+                    <span className="mono-label">失败 / 错误</span>
                     <span className="kpi-value">{failureTotal}</span>
                     <span className="kpi-sub">{errorTotal} 个 harness 错误 · 已计入分母{group.suspectTasks.length ? ` · ${group.suspectTasks.length} 个可疑任务` : ""}</span>
                   </div>

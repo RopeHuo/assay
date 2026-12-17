@@ -5,7 +5,7 @@
 ## 安装（1 分钟）
 
 1. 从 GitHub Release 下载 `assay-<版本>-arm64.dmg`：
-   https://github.com/RopeHuo/assay/releases （选最新版 v0.3.4+）
+   https://github.com/RopeHuo/assay/releases （选最新版 v0.3.5+）
 2. 打开 DMG，把 `assay.app` 拖进 Applications。
 3. **首次打开会提示"已损坏/无法验证开发者"**——这是因为包是 ad-hoc 签名、未做 Apple 公证（没有付费开发者证书），不是真损坏。任选其一解除隔离：
    - 在 Finder 里**右键点 assay.app → 打开 → 打开**；或
@@ -46,7 +46,7 @@ opencode run --model opencode/deepseek-v4.1-flash-free "Reply with exactly: OK" 
 
 - v0.3.4 起，正式安装版会在启动约 10 秒后自动检查一次更新，之后每 4 小时检查一次；检查到新版会后台下载，下载好后顶部出现提示条，点「重启并更新」即可完成升级。不点的话，下次退出 assay 时也会自动装好。
 - 更新不会丢测试记录：历史数据存在 `~/Library/Application Support/assay-desktop/runs/`，不在 app 本体里。
-- **v0.3.3 及更早版本没有自动更新代码**，装了旧版的机器需要最后手动下载一次 v0.3.4（覆盖安装即可），之后版本更新就全自动了。
+- **v0.3.3 及更早版本没有自动更新代码**，装了旧版的机器需要最后手动下载一次最新版（覆盖安装即可），之后版本更新就全自动了。v0.3.5 起 GUI 为紧凑的新设计（简单版首屏即可开始测试）。
 - 专业版顶部有「检查更新」按钮可以手动触发一次；更新失败只弹窗提示，不影响继续使用当前版本。
 
 ## 数据在哪、怎么反馈问题
