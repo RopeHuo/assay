@@ -1,0 +1,45 @@
+appId: com.ropehuo.assay
+productName: assay
+publish:
+  provider: github
+  owner: RopeHuo
+  repo: assay
+afterPack: scripts/after-pack.mjs
+directories:
+  output: dist
+files:
+  - out/**/*
+  - package.json
+  - node_modules/electron-sparkle-updater/**/*
+  - '!**/node_modules/electron-sparkle-updater/native/vendor/**'
+  - '!**/node_modules/electron-sparkle-updater/native/sparkle-chain.tar.xz'
+asar: true
+asarUnpack:
+  - '**/node_modules/electron-sparkle-updater/native/build/Release/*.node'
+extraResources:
+  - from: build/backend/assay
+    to: assay-backend
+  - from: ../suites
+    to: suites
+  - from: ../targets.example.json
+    to: targets.example.json
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip
+      arch: [arm64]
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  extraFiles:
+    - from: node_modules/electron-sparkle-updater/native/vendor/Sparkle.framework
+      to: Frameworks/Sparkle.framework
+  extendInfo:
+    SUFeedURL: https://github.com/RopeHuo/assay/releases/latest/download/appcast.xml
+    SUPublicEDKey: 2B6p0ECcnM4uATIvn9deVcXIL2D41o6rfc08eqjDw4c=
+    SUEnableInstallerLauncherService: false
+    SUScheduledCheckInterval: 14400
+    SUDeltaChainHistory: 0
+dmg:
+  title: assay

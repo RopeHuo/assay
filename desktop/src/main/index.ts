@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { checkForUpdates, getUpdateStatus, initUpdater, installUpdate } from "./updater";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -371,6 +372,8 @@ async function listTrials(groupId: string): Promise<TrialSummary[]> {
   } catch { return []; }
 }
 
+let mainWindow: BrowserWindow | null = null;
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1440,
@@ -386,6 +389,8 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
+  mainWindow = win;
+  win.on("closed", () => { if (mainWindow === win) mainWindow = null; });
   win.webContents.setWindowOpenHandler(({ url }) => { void shell.openExternal(url); return { action: "deny" }; });
   ipcMain.handle("doctor", () => doctor());
   ipcMain.handle("suites:list", () => listSuites());
@@ -403,7 +408,11 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  ipcMain.handle("update:status", () => getUpdateStatus());
+  ipcMain.handle("update:check", () => { checkForUpdates(true); });
+  ipcMain.handle("update:install", () => { installUpdate(); });
   createWindow();
+  void initUpdater(() => mainWindow);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

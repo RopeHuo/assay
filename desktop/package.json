@@ -1,6 +1,6 @@
 {
   "name": "assay-desktop",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "assay — evaluate any model under any agent harness, on the same tasks.",
   "main": "./out/main/index.js",
   "author": "RopeHuo",
@@ -16,9 +16,13 @@
     "build": "tsc --noEmit && electron-vite build",
     "start": "electron-vite preview",
     "build:backend": "bash scripts/build-backend.sh",
-    "dist:mac": "pnpm build:backend && pnpm build && electron-builder --mac --arm64 --publish never"
+    "sparkle:rebuild": "electron-sparkle-updater rebuild --arch arm64",
+    "dist:mac": "pnpm build:backend && pnpm sparkle:rebuild && pnpm build && electron-builder --mac --arm64 --publish never",
+    "release:mac": "pnpm dist:mac && node scripts/release-mac.mjs",
+    "release:mac:dry": "pnpm dist:mac && node scripts/release-mac.mjs --dry-run"
   },
   "dependencies": {
+    "electron-sparkle-updater": "^0.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -34,31 +38,5 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
-  },
-  "build": {
-    "appId": "com.ropehuo.assay",
-    "productName": "assay",
-    "asar": true,
-    "files": [
-      "out/**",
-      "package.json"
-    ],
-    "extraResources": [
-      { "from": "build/backend/assay", "to": "assay-backend" },
-      { "from": "../suites", "to": "suites" },
-      { "from": "../targets.example.json", "to": "targets.example.json" }
-    ],
-    "mac": {
-      "category": "public.app-category.developer-tools",
-      "target": [
-        { "target": "dmg", "arch": ["arm64"] },
-        { "target": "zip", "arch": ["arm64"] }
-      ],
-      "hardenedRuntime": false,
-      "gatekeeperAssess": false
-    },
-    "dmg": {
-      "title": "assay"
-    }
   }
 }

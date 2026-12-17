@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Doctor, GroupInfo, RunProgress, Suite, TargetInfo, TrialDetail, TrialSummary, UsageInfo } from "../../preload/index";
+import type { Doctor, GroupInfo, RunProgress, Suite, TargetInfo, TrialDetail, TrialSummary, UpdateStatus, UsageInfo } from "../../preload/index";
 
 const api = window.assayApi;
 type GroupCell = GroupInfo["cells"][number];
@@ -233,6 +233,8 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [mode, setMode] = useState<"simple" | "pro">(() => (localStorage.getItem("assay-ui-mode") === "pro" ? "pro" : "simple"));
   const [simpleExpandedTask, setSimpleExpandedTask] = useState<string | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({ state: "idle" });
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null);
 
   const [suiteName, setSuiteName] = useState("");
   const [pickedAgents, setPickedAgents] = useState<Set<string>>(new Set(["opencode"]));
@@ -305,12 +307,14 @@ export default function App() {
         };
       });
     });
+    void api.getUpdateStatus().then(setUpdateStatus).catch(() => undefined);
+    const offUpdate = api.onUpdateStatus(setUpdateStatus);
     const offDone = api.onDone((info) => {
       setRunning(false);
       if (info.groupDir) void refreshRuns(info.groupDir.split("/").pop() ?? undefined);
       else void refreshRuns();
     });
-    return () => { offLog(); offProgress(); offDone(); };
+    return () => { offLog(); offProgress(); offDone(); offUpdate(); };
   }, [refreshRuns]);
 
   useEffect(() => { localStorage.setItem("assay-ui-mode", mode); }, [mode]);
@@ -578,11 +582,29 @@ export default function App() {
           ) : (
             <StatusPill ok={doctor ? doctor.engine !== "unavailable" && (pickedAgents.size === 0 || [...pickedAgents].some((a) => agentAvailable(a))) : null} label="状态" value={simpleStatusValue} />
           )}
+          {mode === "pro" && (
+            <button type="button" className="update-check-button" title="手动检查一次更新（平时会自动检查）" onClick={() => void api.checkForUpdate()}>
+              {updateStatus.state === "checking" ? "检查中…" : "检查更新"}
+            </button>
+          )}
           <button type="button" className={`icon-button ${refreshing ? "spinning" : ""}`} title="刷新状态与运行记录" onClick={() => void refreshDoctor()}>
             <RefreshIcon />
           </button>
         </span>
       </header>
+
+      {updateStatus.state === "downloading" && (
+        <div className="update-bar" role="status">
+          <span>{updateStatus.phase === "apply" ? "正在安装新版本，请稍等…" : `正在下载新版本${updateStatus.version ? ` v${updateStatus.version}` : ""}… ${updateStatus.percent ?? 0}%`}</span>
+        </div>
+      )}
+      {updateStatus.state === "downloaded" && dismissedUpdateVersion !== updateStatus.version && (
+        <div className="update-bar ready" role="status">
+          <span>新版本 v{updateStatus.version} 已下载好，更新不会丢你的测试记录。</span>
+          <button type="button" className="update-bar-primary" onClick={() => void api.installUpdate()}>重启并更新</button>
+          <button type="button" className="update-bar-ghost" onClick={() => setDismissedUpdateVersion(updateStatus.version ?? "")}>下次退出时自动更新</button>
+        </div>
+      )}
 
       {mode === "simple" ? (
         <main className="simple-main">

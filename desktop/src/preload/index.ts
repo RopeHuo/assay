@@ -62,6 +62,13 @@ export interface RunProgress {
   failureKind?: string;
   durationSec?: number | null;
 }
+export interface UpdateStatus {
+  state: "idle" | "checking" | "available" | "downloading" | "downloaded" | "not-available" | "error";
+  version?: string;
+  percent?: number;
+  phase?: "download" | "apply";
+  message?: string;
+}
 export interface TrialDetail {
   result: Record<string, unknown>;
   diff: string;
@@ -88,6 +95,14 @@ const api = {
     const handler = (_e: unknown, progress: RunProgress) => cb(progress);
     ipcRenderer.on("run:progress", handler);
     return () => ipcRenderer.removeListener("run:progress", handler);
+  },
+  getUpdateStatus: (): Promise<UpdateStatus> => ipcRenderer.invoke("update:status"),
+  checkForUpdate: (): Promise<void> => ipcRenderer.invoke("update:check"),
+  installUpdate: (): Promise<void> => ipcRenderer.invoke("update:install"),
+  onUpdateStatus: (cb: (status: UpdateStatus) => void) => {
+    const handler = (_e: unknown, status: UpdateStatus) => cb(status);
+    ipcRenderer.on("update:status", handler);
+    return () => ipcRenderer.removeListener("update:status", handler);
   },
   onDone: (cb: (info: { code: number; groupDir: string | null }) => void) => {
     const handler = (_e: unknown, info: { code: number; groupDir: string | null }) => cb(info);
